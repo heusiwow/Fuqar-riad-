@@ -26,6 +26,7 @@
         "personalNotes": { "type": "string", "maxLength": 1000 },
         "favoriteExerciseIds": { "type": "array" },
         "activeProgramId": { "type": "string", "maxLength": 128 },
+        "coachPermissions": { "type": "object" },
         "notificationSettings": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -322,6 +323,7 @@
         "coachName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "athleteUid": { "type": "string", "maxLength": 128 },
         "athleteName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "athletePhone": { "type": "string", "maxLength": 30 },
         "inviteCode": { "type": "string", "minLength": 4, "maxLength": 32 },
         "coachCode": { "type": "string", "maxLength": 32 },
         "groupId": { "type": "string", "maxLength": 128 },
@@ -471,6 +473,59 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "coachId", "memberName", "tierId", "tierName", "tierPrice", "amountPaid", "currency", "paymentStatus", "startDate", "endDate", "status", "createdAt", "updatedAt"]
+    },
+    "CoachTeamMember": {
+      "title": "CoachTeamMember",
+      "description": "Staff member in a coach's internal gym team (1 supervisor plus coaches and technicians).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "teamRole": { "type": "string", "enum": ["supervisor", "coach", "technician"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "shiftLabel": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "permissions": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "coachId", "displayName", "teamRole", "status", "permissions", "createdAt", "updatedAt"]
+    },
+    "GymSupplementItem": {
+      "title": "GymSupplementItem",
+      "description": "Individual supplement product tracked by barcode and quantity inside a gym store.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "barcode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["protein", "creatine", "amino_acids", "pre_workout", "vitamins", "weight_gainers", "accessories", "other"] },
+        "brand": { "type": "string", "maxLength": 80 },
+        "sizeLabel": { "type": "string", "maxLength": 60 },
+        "price": { "type": "number" },
+        "quantity": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "barcode", "name", "category", "quantity"]
+    },
+    "GymStore": {
+      "title": "GymStore",
+      "description": "Per-gym supplement inventory catalog keyed by coachId, visible to the coach and QR-linked gym athletes.",
+      "type": "object",
+      "properties": {
+        "coachId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymName": { "type": "string", "maxLength": 120 },
+        "coachName": { "type": "string", "maxLength": 100 },
+        "currency": { "type": "string", "maxLength": 16 },
+        "items": { "type": "array", "maxItems": 200, "items": { "$ref": "#/entities/GymSupplementItem" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coachId", "items", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -561,6 +616,14 @@
     "/gymSubscriptions/{subId}": {
       "schema": { "$ref": "#/entities/GymSubscriptionRecord" },
       "description": "Coach gym membership accounting records and subscription expiry dates."
+    },
+    "/coachTeamMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/CoachTeamMember" },
+      "description": "Coach internal staff members with supervisor, coach, and technician roles."
+    },
+    "/gymStores/{coachId}": {
+      "schema": { "$ref": "#/entities/GymStore" },
+      "description": "Dedicated per-gym supplement store visible only to the coach and QR-linked athletes."
     }
   }
 }

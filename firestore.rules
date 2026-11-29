@@ -54,6 +54,25 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(athleteUid)).data.coachId == request.auth.uid;
     }
 
+    function isValidCoachPermissions(perms) {
+      return perms is map
+        && perms.keys().hasAll([
+          'mode', 'manageAthletes', 'manageCourses', 'manageFinance',
+          'manageTeam', 'manageBroadcasts', 'manageQr'
+        ])
+        && perms.keys().hasOnly([
+          'mode', 'manageAthletes', 'manageCourses', 'manageFinance',
+          'manageTeam', 'manageBroadcasts', 'manageQr'
+        ])
+        && perms.mode in ['coach_only', 'coach_owner', 'custom']
+        && perms.manageAthletes is bool
+        && perms.manageCourses is bool
+        && perms.manageFinance is bool
+        && perms.manageTeam is bool
+        && perms.manageBroadcasts is bool
+        && perms.manageQr is bool;
+    }
+
     // Entity Validators
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'language', 'theme', 'unit', 'createdAt', 'updatedAt'])
@@ -62,7 +81,7 @@ service cloud.firestore {
           'language', 'theme', 'unit',
           'heightCm', 'weightKg', 'experienceLevel', 'trainingAgeMonths',
           'weeklyFrequency', 'trainingGoal', 'preferredSplit', 'personalNotes',
-          'favoriteExerciseIds', 'activeProgramId', 'notificationSettings',
+          'favoriteExerciseIds', 'activeProgramId', 'coachPermissions', 'notificationSettings',
           'createdAt', 'updatedAt'
         ])
         && data.uid == userId
@@ -87,6 +106,7 @@ service cloud.firestore {
         && (!('personalNotes' in data) || (data.personalNotes is string && data.personalNotes.size() <= 1000))
         && (!('favoriteExerciseIds' in data) || (data.favoriteExerciseIds is list && data.favoriteExerciseIds.size() <= 200 && (data.favoriteExerciseIds.size() == 0 || data.favoriteExerciseIds[0] is string)))
         && (!('activeProgramId' in data) || (data.activeProgramId is string && data.activeProgramId.size() <= 128))
+        && (!('coachPermissions' in data) || isValidCoachPermissions(data.coachPermissions))
         && (!('notificationSettings' in data) || (
           data.notificationSettings is map
           && data.notificationSettings.keys().hasOnly([
@@ -391,7 +411,7 @@ service cloud.firestore {
     function isValidCoachingLink(data, linkId) {
       return data.keys().hasAll(['id', 'coachId', 'coachName', 'athleteName', 'inviteCode', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'id', 'coachId', 'coachName', 'athleteUid', 'athleteName', 'inviteCode', 'coachCode',
+          'id', 'coachId', 'coachName', 'athleteUid', 'athleteName', 'athletePhone', 'inviteCode', 'coachCode',
           'groupId', 'status', 'goalSummary', 'experienceLevel', 'weeklyTarget',
           'privateNotes', 'assignedProgramName', 'lastSessionAt', 'completedSessionsCount',
           'recentAdherencePct', 'recentPrText', 'needsAttention', 'createdAt', 'updatedAt'
@@ -401,6 +421,7 @@ service cloud.firestore {
         && data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 100
         && (!('athleteUid' in data) || (data.athleteUid is string && data.athleteUid.size() <= 128))
         && data.athleteName is string && data.athleteName.size() >= 1 && data.athleteName.size() <= 100
+        && (!('athletePhone' in data) || (data.athletePhone is string && data.athletePhone.size() <= 30))
         && data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 32
         && (!('coachCode' in data) || (data.coachCode is string && data.coachCode.size() <= 32))
         && (!('groupId' in data) || (data.groupId is string && data.groupId.size() <= 128))
@@ -549,6 +570,51 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCoachTeamMember(data, memberId) {
+      return data.keys().hasAll([
+          'id', 'coachId', 'displayName', 'teamRole', 'status', 'permissions', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'coachId', 'displayName', 'teamRole', 'phone', 'specialty',
+          'shiftLabel', 'status', 'permissions', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.id == memberId && isValidId(data.id)
+        && isValidId(data.coachId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.teamRole in ['supervisor', 'coach', 'technician']
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120))
+        && (!('shiftLabel' in data) || (data.shiftLabel is string && data.shiftLabel.size() <= 80))
+        && data.status in ['active', 'inactive']
+        && data.permissions is map
+        && data.permissions.keys().hasAll(['canRegisterAthletes', 'canAssignCourses', 'canViewFinance', 'canManageTeam'])
+        && data.permissions.keys().hasOnly(['canRegisterAthletes', 'canAssignCourses', 'canViewFinance', 'canManageTeam'])
+        && data.permissions.canRegisterAthletes is bool
+        && data.permissions.canAssignCourses is bool
+        && data.permissions.canViewFinance is bool
+        && data.permissions.canManageTeam is bool
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGymStore(data, coachId) {
+      return data.keys().hasAll(['coachId', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'coachId', 'gymName', 'coachName', 'currency', 'items', 'createdAt', 'updatedAt'
+        ])
+        && data.coachId == coachId
+        && isValidId(data.coachId)
+        && (!('gymName' in data) || (data.gymName is string && data.gymName.size() <= 120))
+        && (!('coachName' in data) || (data.coachName is string && data.coachName.size() <= 100))
+        && (!('currency' in data) || (data.currency is string && data.currency.size() <= 16))
+        && data.items is list
+        && data.items.size() <= 200
+        && (data.items.size() == 0 || data.items[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Admins Collection
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && isOwner(adminUid);
@@ -577,7 +643,7 @@ service cloud.firestore {
             'displayName', 'role', 'roleSelected', 'coachId', 'coachName', 'organizationId', 'ageGroup',
             'language', 'theme', 'unit', 'heightCm', 'weightKg', 'experienceLevel',
             'trainingAgeMonths', 'weeklyFrequency', 'trainingGoal', 'preferredSplit',
-            'personalNotes', 'notificationSettings', 'updatedAt'
+            'personalNotes', 'coachPermissions', 'notificationSettings', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['favoriteExerciseIds', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['activeProgramId', 'updatedAt']) ||
@@ -922,7 +988,7 @@ service cloud.firestore {
           (
             existing().coachId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'athleteName', 'groupId', 'status', 'goalSummary', 'experienceLevel',
+              'athleteName', 'athletePhone', 'groupId', 'status', 'goalSummary', 'experienceLevel',
               'weeklyTarget', 'privateNotes', 'assignedProgramName', 'lastSessionAt',
               'completedSessionsCount', 'recentAdherencePct', 'recentPrText',
               'needsAttention', 'updatedAt'
@@ -1119,6 +1185,58 @@ service cloud.firestore {
           'paymentStatus', 'startDate', 'endDate', 'status', 'notes', 'updatedAt'
         ]);
       allow delete: if isValidId(subId) && isVerifiedUser() && existing().coachId == request.auth.uid;
+    }
+
+    // Coach Internal Team & Staff Management (1 Supervisor + Coaches/Technicians)
+    match /coachTeamMembers/{memberId} {
+      allow get: if isValidId(memberId) && isVerifiedUser() && (
+        existing().coachId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && resource.data.coachId == request.auth.uid;
+      allow create: if isValidId(memberId)
+        && isVerifiedUser()
+        && incoming().coachId == request.auth.uid
+        && isValidCoachTeamMember(incoming(), memberId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(memberId)
+        && isVerifiedUser()
+        && existing().coachId == request.auth.uid
+        && isValidCoachTeamMember(incoming(), memberId)
+        && incoming().id == existing().id
+        && incoming().coachId == existing().coachId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'teamRole', 'phone', 'specialty',
+          'shiftLabel', 'status', 'permissions', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(memberId) && isVerifiedUser() && existing().coachId == request.auth.uid;
+    }
+
+    // Per-Gym Supplement Store (Coach-owned, readable only by the coach and QR-linked athletes)
+    match /gymStores/{coachId} {
+      allow get: if isValidId(coachId) && isVerifiedUser() && (
+        coachId == request.auth.uid ||
+        (userExists(request.auth.uid) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coachId == coachId) ||
+        isAdmin()
+      );
+      allow list: if false;
+      allow create: if isValidId(coachId)
+        && isOwner(coachId)
+        && isValidGymStore(incoming(), coachId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(coachId)
+        && isOwner(coachId)
+        && isValidGymStore(incoming(), coachId)
+        && incoming().coachId == existing().coachId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'gymName', 'coachName', 'currency', 'items', 'updatedAt'
+        ]);
+      allow delete: if isValidId(coachId) && isOwner(coachId);
     }
   }
 }

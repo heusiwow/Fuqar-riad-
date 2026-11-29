@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { MotionConfig, motion } from 'motion/react';
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
@@ -30,6 +31,7 @@ import { useOnlineStatus } from '../../hooks/usePWAInstall';
 import { auth, googleProvider } from '../../lib/firebase';
 import { formatAppError } from '../../utils/errorMessages';
 import { PWAInstallButton } from '../common/PWAStatusControls';
+import { BrandLogo } from '../common/BrandLogo';
 
 export const AuthScreen: React.FC = () => {
   const {
@@ -173,12 +175,9 @@ export const AuthScreen: React.FC = () => {
   // Verification gate if user signed up via email/password and hasn't verified yet
   if (firebaseUser && !firebaseUser.emailVerified) {
     return (
-      <div className="min-h-screen flex flex-col bg-neutral-50 dark:bg-[#090A0B] text-neutral-900 dark:text-neutral-100">
+      <div className="min-h-screen flex flex-col bg-neutral-50 dark:bg-[#0F0F11] text-neutral-900 dark:text-neutral-100">
         <header className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-800">
-          <div className="flex items-center gap-2.5 font-display font-bold text-lg tracking-tight">
-            <Dumbbell className="w-5 h-5 text-emerald-500" />
-            <span>{t.brand}</span>
-          </div>
+          <BrandLogo size="sm" />
           <div className="flex items-center gap-2">
             <button
               onClick={() => setLanguage(language === 'en' ? 'ar' : 'en')}
@@ -197,7 +196,7 @@ export const AuthScreen: React.FC = () => {
         </header>
 
         <main className="flex-1 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 space-y-5">
+          <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-5">
             <div className="w-11 h-11 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
               <MailCheck className="w-6 h-6" />
             </div>
@@ -299,12 +298,10 @@ export const AuthScreen: React.FC = () => {
         ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-neutral-50 dark:bg-[#090A0B] text-neutral-900 dark:text-neutral-100">
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen flex flex-col bg-neutral-50 dark:bg-[#0F0F11] text-neutral-900 dark:text-neutral-100">
       <header className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-800">
-        <div className="flex items-center gap-2.5 font-display font-bold text-lg tracking-tight">
-          <Dumbbell className="w-5 h-5 text-emerald-500" />
-          <span>{t.brand}</span>
-        </div>
+        <BrandLogo size="sm" />
         <div className="flex items-center gap-2">
           <PWAInstallButton compact />
           <button
@@ -327,7 +324,12 @@ export const AuthScreen: React.FC = () => {
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
         <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* Desktop Workspace Architecture Overview */}
-          <div className="hidden lg:block lg:col-span-6 space-y-8">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="hidden lg:block lg:col-span-6 space-y-8"
+          >
             <div className="space-y-3">
               <p className="text-xs font-mono uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
                 {t.brand}
@@ -341,10 +343,16 @@ export const AuthScreen: React.FC = () => {
             </div>
 
             <div className="divide-y divide-neutral-200 dark:divide-neutral-800/90 border-y border-neutral-200 dark:border-neutral-800/90">
-              {systemSpecs.map((spec) => {
+              {systemSpecs.map((spec, idx) => {
                 const Icon = spec.icon;
                 return (
-                  <div key={spec.title} className="py-4 flex items-start gap-3.5">
+                  <motion.div
+                    key={spec.title}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, delay: 0.1 + idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                    className="py-4 flex items-start gap-3.5"
+                  >
                     <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
                       <Icon className="w-4 h-4" />
                     </div>
@@ -354,15 +362,20 @@ export const AuthScreen: React.FC = () => {
                         {spec.desc}
                       </p>
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
-          </div>
+          </motion.div>
 
           {/* Auth Form Panel */}
-          <div className="lg:col-span-6 flex justify-center lg:justify-end">
-            <div className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 space-y-6">
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.42, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+            className="lg:col-span-6 flex justify-center lg:justify-end"
+          >
+            <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/85 dark:border-[#CFAF6B]/20 rounded-3xl shadow-[0_4px_24px_rgba(0,0,0,0.04)] dark:shadow-none p-6 sm:p-8 space-y-6">
               <div className="space-y-2 lg:hidden">
                 <h1 className="text-2xl font-bold tracking-tight">{t.auth.headline}</h1>
                 <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
@@ -393,13 +406,13 @@ export const AuthScreen: React.FC = () => {
               )}
 
           {/* Instant On-Device Offline Access (No Account / No Internet Needed) */}
-          <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 space-y-2">
+          <div className="p-3.5 rounded-2xl bg-emerald-500/8 border border-emerald-500/30 space-y-2.5">
             <button
               type="button"
               onClick={() => enterLocalDeviceMode(displayName)}
-              className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[48px] px-5 py-2.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
-              <Smartphone className="w-4 h-4 shrink-0" />
+              <Smartphone className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-700" />
               <span>
                 {language === 'ar'
                   ? 'الدخول الفوري على الجهاز (دون حساب ودون اتصال)'
@@ -414,10 +427,10 @@ export const AuthScreen: React.FC = () => {
           </div>
 
           {isNativeApp ? (
-            <div className="p-3 rounded-xl bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
+            <div className="p-3 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {language === 'ar'
-                ? 'داخل تطبيق أندرويد (APK)، سجّل الدخول بالبريد الإلكتروني أدناه للمزامنة السحابية بين المدرب والمتدرّب، أو اضغط الزر الأخضر أعلاه للاستخدام الفوري دون إنترنت.'
-                : 'Inside the Android APK, use Email & Password below for cloud coach-athlete sync, or tap the green button above for instant offline training.'}
+                ? 'داخل تطبيق أندرويد (APK)، سجّل الدخول بالبريد الإلكتروني أدناه للمزامنة السحابية بين المدرب والمتدرّب، أو اضغط زر الدخول الفوري أعلاه للاستخدام دون إنترنت.'
+                : 'Inside the Android APK, use Email & Password below for cloud coach-athlete sync, or tap the Start Now button above for instant offline training.'}
             </div>
           ) : (
             <button
@@ -438,14 +451,14 @@ export const AuthScreen: React.FC = () => {
 
           <div className="relative flex items-center justify-center">
             <span className="w-full border-t border-neutral-200 dark:border-neutral-800" />
-            <span className="px-3 text-xs text-neutral-500 bg-white dark:bg-[#121417] whitespace-nowrap">
+            <span className="px-3 text-xs text-neutral-500 bg-white dark:bg-[#17171A] whitespace-nowrap">
               {language === 'ar' ? 'أو سجّل بحساب للمزامنة السحابية' : t.auth.orEmail}
             </span>
             <span className="w-full border-t border-neutral-200 dark:border-neutral-800" />
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#090A0B]">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#0F0F11]">
             <button
               type="button"
               onClick={() => {
@@ -456,7 +469,7 @@ export const AuthScreen: React.FC = () => {
               }}
               className={`py-2 px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                 mode === 'login'
-                  ? 'bg-white dark:bg-[#1A1D22] text-neutral-900 dark:text-neutral-100 shadow-sm'
+                  ? 'bg-white dark:bg-[#202024] text-neutral-900 dark:text-neutral-100 shadow-sm'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
               }`}
             >
@@ -472,7 +485,7 @@ export const AuthScreen: React.FC = () => {
               }}
               className={`py-2 px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                 mode === 'register'
-                  ? 'bg-white dark:bg-[#1A1D22] text-neutral-900 dark:text-neutral-100 shadow-sm'
+                  ? 'bg-white dark:bg-[#202024] text-neutral-900 dark:text-neutral-100 shadow-sm'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
               }`}
             >
@@ -488,7 +501,7 @@ export const AuthScreen: React.FC = () => {
               }}
               className={`py-2 px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                 mode === 'reset'
-                  ? 'bg-white dark:bg-[#1A1D22] text-neutral-900 dark:text-neutral-100 shadow-sm'
+                  ? 'bg-white dark:bg-[#202024] text-neutral-900 dark:text-neutral-100 shadow-sm'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
               }`}
             >
@@ -507,7 +520,7 @@ export const AuthScreen: React.FC = () => {
                   required
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
                 />
               </div>
             )}
@@ -521,7 +534,7 @@ export const AuthScreen: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
               />
             </div>
 
@@ -536,7 +549,7 @@ export const AuthScreen: React.FC = () => {
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
                 />
               </div>
             )}
@@ -546,7 +559,7 @@ export const AuthScreen: React.FC = () => {
                 <p>{errorMsg}</p>
 
                 {authErrorCode === 'auth/operation-not-allowed' && (
-                  <div className="p-2.5 rounded-lg bg-white/80 dark:bg-[#090A0B]/80 border border-red-500/20 text-neutral-800 dark:text-neutral-200 space-y-2">
+                  <div className="p-2.5 rounded-lg bg-white/80 dark:bg-[#0F0F11]/80 border border-red-500/20 text-neutral-800 dark:text-neutral-200 space-y-2">
                     <p className="font-semibold">
                       {language === 'ar'
                         ? 'طريقة التفعيل السريعة (مرة واحدة فقط):'
@@ -592,7 +605,7 @@ export const AuthScreen: React.FC = () => {
                 )}
 
                 {authErrorCode === 'auth/unauthorized-domain' && (
-                  <div className="p-2.5 rounded-lg bg-white/80 dark:bg-[#090A0B]/80 border border-red-500/20 text-neutral-800 dark:text-neutral-200 space-y-2">
+                  <div className="p-2.5 rounded-lg bg-white/80 dark:bg-[#0F0F11]/80 border border-red-500/20 text-neutral-800 dark:text-neutral-200 space-y-2">
                     <p className="font-semibold">
                       {language === 'ar'
                         ? 'أضف هذا النطاق في Authorized domains:'
@@ -639,7 +652,7 @@ export const AuthScreen: React.FC = () => {
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 hover:opacity-90 font-medium text-sm transition-opacity disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-[44px] px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors disabled:opacity-60 cursor-pointer"
             >
               {mode === 'login'
                 ? t.auth.submitLogin
@@ -649,9 +662,10 @@ export const AuthScreen: React.FC = () => {
             </button>
           </form>
             </div>
-          </div>
+          </motion.div>
         </div>
       </main>
     </div>
+    </MotionConfig>
   );
 };

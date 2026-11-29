@@ -24,12 +24,12 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'APEX Fitness & Coaching',
-          short_name: 'APEX',
+          name: 'FORM — Fitness & Coaching',
+          short_name: 'FORM',
           description:
-            'Offline-capable fitness training and coaching platform with exercise demonstration videos, 3-step illustrated guides, scientific programming, and live gym tracking.',
-          theme_color: '#090A0B',
-          background_color: '#090A0B',
+            'Offline-capable fitness training and coaching platform with exercise demonstration videos, illustrated guides, custom programming, and live gym tracking.',
+          theme_color: '#0F0F11',
+          background_color: '#0F0F11',
           display: 'standalone',
           display_override: ['standalone', 'minimal-ui'],
           orientation: 'any',

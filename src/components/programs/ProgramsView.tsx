@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Archive,
   BookOpenCheck,
@@ -47,6 +48,9 @@ import {
   TrainingPhilosophy,
   TrainingProgram,
 } from '../../types/ironlog';
+import { getLocalDateKey } from '../../utils/calculations';
+import { NumericInput } from '../common/NumericInput';
+import { ExerciseThumbnail } from '../exercises/ExerciseThumbnail';
 
 function buildDefaultDays(): ProgramDaySchedule[] {
   return WEEKDAYS.map((wd) => ({
@@ -70,6 +74,7 @@ export const ProgramsView: React.FC = () => {
     activeProgram,
     workouts,
     coachAssignments,
+    openExercisePreview,
     startWorkoutFromTemplate,
     setActiveSection,
     showToast,
@@ -199,7 +204,7 @@ export const ProgramsView: React.FC = () => {
               : `${previewTpl.originCreatorEn} — ${previewTpl.apexAdaptationEn}`,
           scheduledDays: days,
           completedSessions: 0,
-          startDate: new Date().toISOString().slice(0, 10),
+          startDate: getLocalDateKey(),
           progressionApproach:
             language === 'ar' ? previewTpl.progressionApproachAr : previewTpl.progressionApproachEn,
           deloadGuidance: language === 'ar' ? previewTpl.deloadGuidanceAr : previewTpl.deloadGuidanceEn,
@@ -281,7 +286,7 @@ export const ProgramsView: React.FC = () => {
           status: editing ? editing.status : 'active',
           scheduledDays,
           completedSessions: editing ? editing.completedSessions : 0,
-          startDate: editing?.startDate || new Date().toISOString().slice(0, 10),
+          startDate: editing?.startDate || getLocalDateKey(),
         },
         Boolean(editing),
         profile?.coachId
@@ -317,7 +322,7 @@ export const ProgramsView: React.FC = () => {
           status: 'paused',
           scheduledDays: p.scheduledDays.map((d) => ({ ...d })),
           completedSessions: 0,
-          startDate: new Date().toISOString().slice(0, 10),
+          startDate: getLocalDateKey(),
         },
         false,
         profile?.coachId
@@ -377,7 +382,7 @@ export const ProgramsView: React.FC = () => {
         </div>
 
         <form onSubmit={handleSave} className="space-y-6">
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
@@ -389,7 +394,7 @@ export const ProgramsView: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={language === 'ar' ? 'مثال: برنامج التضخيم 8 أسابيع' : 'e.g., 8-Week Hypertrophy PPL'}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                 />
               </div>
 
@@ -400,7 +405,7 @@ export const ProgramsView: React.FC = () => {
                 <select
                   value={splitType}
                   onChange={(e) => setSplitType(e.target.value as SplitType)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                 >
                   {(Object.keys(SPLIT_LABELS) as SplitType[]).map((s) => (
                     <option key={s} value={s}>
@@ -416,26 +421,26 @@ export const ProgramsView: React.FC = () => {
                 <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
                   {t.programs.durationWeeks}
                 </label>
-                <input
-                  type="number"
+                <NumericInput
                   min={1}
                   max={104}
+                  fallbackValue={4}
                   value={durationWeeks}
-                  onChange={(e) => setDurationWeeks(Number(e.target.value) || 4)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={setDurationWeeks}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
                   {t.programs.weeklyFreq}
                 </label>
-                <input
-                  type="number"
+                <NumericInput
                   min={1}
                   max={7}
+                  fallbackValue={4}
                   value={weeklyFrequency}
-                  onChange={(e) => setWeeklyFrequency(Number(e.target.value) || 4)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={setWeeklyFrequency}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
@@ -445,7 +450,7 @@ export const ProgramsView: React.FC = () => {
                 <select
                   value={goal}
                   onChange={(e) => setGoal(e.target.value as TrainingGoal)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                 >
                   {(Object.keys(GOAL_LABELS) as TrainingGoal[]).map((g) => (
                     <option key={g} value={g}>
@@ -461,7 +466,7 @@ export const ProgramsView: React.FC = () => {
                 <select
                   value={level}
                   onChange={(e) => setLevel(e.target.value as DifficultyLevel)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                 >
                   {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map((l) => (
                     <option key={l} value={l}>
@@ -473,7 +478,7 @@ export const ProgramsView: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <h2 className="text-base font-semibold">{t.programs.scheduleTitle}</h2>
             <div className="space-y-2.5">
               {scheduledDays.map((day, idx) => {
@@ -481,7 +486,7 @@ export const ProgramsView: React.FC = () => {
                 return (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-center justify-between sm:w-44">
                       <span className="text-sm font-medium">{language === 'ar' ? wd.ar : wd.en}</span>
@@ -498,7 +503,7 @@ export const ProgramsView: React.FC = () => {
 
                     {!day.isRestDay && (
                       workouts.length === 0 ? (
-                        <div className="flex-1 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#121417] border border-dashed border-neutral-300 dark:border-neutral-700 text-xs">
+                        <div className="flex-1 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-700 text-xs">
                           <span className="text-neutral-500">
                             {language === 'ar' ? 'لا توجد قوالب تمارين بعد' : 'No workout templates yet'}
                           </span>
@@ -522,7 +527,7 @@ export const ProgramsView: React.FC = () => {
                               workoutName: matched ? matched.name : '',
                             });
                           }}
-                          className="flex-1 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-sm"
+                          className="flex-1 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-sm"
                         >
                           <option value="">{t.programs.assignWorkout}...</option>
                           {workouts.map((w) => (
@@ -568,7 +573,7 @@ export const ProgramsView: React.FC = () => {
           <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">{t.programs.subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex rounded-xl p-1 bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
+          <div className="inline-flex rounded-xl p-1 bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
             <button
               type="button"
               onClick={() => setViewTab('my')}
@@ -624,7 +629,7 @@ export const ProgramsView: React.FC = () => {
             {pendingAssignments.map((a) => (
               <div
                 key={a.id}
-                className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-xl p-4 flex flex-col justify-between gap-3"
+                className="bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 rounded-xl p-4 flex flex-col justify-between gap-3"
               >
                 <div className="space-y-1">
                   <p className="text-sm font-semibold">{a.programName}</p>
@@ -661,14 +666,22 @@ export const ProgramsView: React.FC = () => {
         </section>
       )}
 
+      <AnimatePresence mode="wait" initial={false}>
       {viewTab === 'library' ? (
-        <div className="space-y-4">
+        <motion.div
+          key="programs-library"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="space-y-4"
+        >
           {/* Library Filters */}
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <select
               value={libPhilosophy}
               onChange={(e) => setLibPhilosophy(e.target.value as TrainingPhilosophy | 'all')}
-              className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
+              className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
             >
               <option value="all">{t.apex.allPhilosophies}</option>
               <option value="modern">{t.apex.philModern}</option>
@@ -678,7 +691,7 @@ export const ProgramsView: React.FC = () => {
             <select
               value={libLevel}
               onChange={(e) => setLibLevel(e.target.value as DifficultyLevel | 'all')}
-              className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
+              className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
             >
               <option value="all">{t.apex.allLevels}</option>
               {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map((l) => (
@@ -690,7 +703,7 @@ export const ProgramsView: React.FC = () => {
             <select
               value={libGoal}
               onChange={(e) => setLibGoal(e.target.value as TrainingGoal | 'all')}
-              className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
+              className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
             >
               <option value="all">{t.programs.goal}: {t.common.all}</option>
               {(Object.keys(GOAL_LABELS) as TrainingGoal[]).map((g) => (
@@ -702,7 +715,7 @@ export const ProgramsView: React.FC = () => {
             <select
               value={libEquip}
               onChange={(e) => setLibEquip(e.target.value as 'all' | 'full_gym' | 'limited_equipment')}
-              className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
+              className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
             >
               <option value="all">{t.apex.allEquipment}</option>
               <option value="full_gym">{t.apex.fullGym}</option>
@@ -721,7 +734,7 @@ export const ProgramsView: React.FC = () => {
               return (
               <div
                 key={tpl.id}
-                className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 flex flex-col justify-between gap-4"
+                className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -769,9 +782,16 @@ export const ProgramsView: React.FC = () => {
               );
             })}
           </div>
-        </div>
+        </motion.div>
       ) : programs.length === 0 ? (
-        <div className="py-14 text-center bg-white dark:bg-[#121417] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl px-4 space-y-4">
+        <motion.div
+          key="programs-empty"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="py-14 text-center bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl px-4 space-y-4"
+        >
           <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
             {t.programs.noPrograms}
           </p>
@@ -791,9 +811,16 @@ export const ProgramsView: React.FC = () => {
               {t.apex.programLibraryTab}
             </button>
           </div>
-        </div>
+        </motion.div>
       ) : (
-        <div className="space-y-4">
+        <motion.div
+          key="programs-my"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="space-y-4"
+        >
           {programs.map((p) => {
             const isActive = activeProgram?.id === p.id;
             const totalExpected = Math.max(1, p.durationWeeks * p.weeklyFrequency);
@@ -802,7 +829,7 @@ export const ProgramsView: React.FC = () => {
             return (
               <div
                 key={p.id}
-                className={`bg-white dark:bg-[#121417] border rounded-2xl p-5 space-y-4 ${
+                className={`bg-white dark:bg-[#17171A] border rounded-2xl p-5 space-y-4 ${
                   isActive ? 'border-emerald-500/60' : 'border-neutral-200 dark:border-neutral-800'
                 }`}
               >
@@ -857,7 +884,7 @@ export const ProgramsView: React.FC = () => {
                 </div>
 
                 {(p.progressionApproach || p.deloadGuidance) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-neutral-50 dark:bg-[#090A0B] p-3 rounded-xl border border-neutral-200 dark:border-neutral-800/70">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-neutral-50 dark:bg-[#0F0F11] p-3 rounded-xl border border-neutral-200 dark:border-neutral-800/70">
                     {p.progressionApproach && (
                       <p className="text-neutral-600 dark:text-neutral-400">
                         <strong className="text-neutral-800 dark:text-neutral-200">
@@ -877,7 +904,7 @@ export const ProgramsView: React.FC = () => {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
                   {p.scheduledDays.map((day, idx) => {
                     const wd = WEEKDAYS[idx];
                     const linkedWorkout = day.workoutId
@@ -886,18 +913,43 @@ export const ProgramsView: React.FC = () => {
                     return (
                       <div
                         key={idx}
-                        className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80 text-xs flex flex-col justify-between gap-1.5"
+                        className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80 text-xs flex flex-col justify-between gap-2"
                       >
-                        <span className="text-[11px] font-medium text-neutral-500">
-                          {language === 'ar' ? wd.shortAr : wd.shortEn}
-                        </span>
-                        <span className="font-medium truncate">
-                          {day.isRestDay ? t.programs.restDay : day.workoutName || t.programs.restDay}
-                        </span>
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-medium text-neutral-500 block">
+                            {language === 'ar' ? wd.shortAr : wd.shortEn}
+                          </span>
+                          <span className="font-semibold truncate block">
+                            {day.isRestDay ? t.programs.restDay : day.workoutName || t.programs.restDay}
+                          </span>
+                          {linkedWorkout && !day.isRestDay && linkedWorkout.exercises.length > 0 && (
+                            <div className="pt-1.5 border-t border-neutral-200/70 dark:border-neutral-800/80 space-y-1.5">
+                              {linkedWorkout.exercises.slice(0, 4).map((ex) => (
+                                <button
+                                  key={ex.itemId}
+                                  type="button"
+                                  onClick={() => openExercisePreview(ex.exerciseId)}
+                                  className="w-full flex items-center gap-2 text-start group/ex hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                                >
+                                  <ExerciseThumbnail exerciseId={ex.exerciseId} size="xs" />
+                                  <span className="text-[11px] truncate flex-1">
+                                    {language === 'ar' ? ex.exerciseNameAr : ex.exerciseNameEn}
+                                  </span>
+                                </button>
+                              ))}
+                              {linkedWorkout.exercises.length > 4 && (
+                                <p className="text-[10px] text-neutral-400 font-mono tabular-nums">
+                                  +{linkedWorkout.exercises.length - 4}{' '}
+                                  {language === 'ar' ? 'تمارين أخرى' : 'more'}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
                         {linkedWorkout && !day.isRestDay && (
                           <button
                             onClick={() => startWorkoutFromTemplate(linkedWorkout, p)}
-                            className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline text-start inline-flex items-center gap-1 cursor-pointer"
+                            className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline text-start inline-flex items-center gap-1 cursor-pointer pt-0.5"
                           >
                             <Play className="w-3 h-3" />
                             {t.common.start}
@@ -975,13 +1027,14 @@ export const ProgramsView: React.FC = () => {
               </div>
             );
           })}
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Template Preview & Customize Modal */}
       {previewTpl && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl max-h-[88vh] flex flex-col overflow-hidden">
+          <div className="w-full max-w-2xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[88vh] flex flex-col overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <span className="text-[11px] font-medium text-emerald-500">
@@ -1010,25 +1063,25 @@ export const ProgramsView: React.FC = () => {
                     type="text"
                     value={customTplName}
                     onChange={(e) => setCustomTplName(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] text-neutral-500 mb-1">
                     {t.programs.durationWeeks}
                   </label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={1}
                     max={52}
+                    fallbackValue={8}
                     value={customTplWeeks}
-                    onChange={(e) => setCustomTplWeeks(Number(e.target.value) || 8)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                    onChange={setCustomTplWeeks}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs bg-neutral-50 dark:bg-[#090A0B] p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs bg-neutral-50 dark:bg-[#0F0F11] p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
                 <div>
                   <strong className="block text-emerald-500 mb-0.5">{t.apex.progressionMethod}</strong>
                   <p className="text-neutral-600 dark:text-neutral-300 leading-relaxed">
@@ -1054,7 +1107,7 @@ export const ProgramsView: React.FC = () => {
               </div>
 
               {/* Attribution, Original vs APEX Structure, Recovery, Modifications, Age Safety & Pros/Limitations */}
-              <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3 text-xs">
                 <div>
                   <strong className="text-neutral-800 dark:text-neutral-200">{t.apex.originLabel}: </strong>
                   <span className="text-neutral-600 dark:text-neutral-400">
@@ -1137,7 +1190,7 @@ export const ProgramsView: React.FC = () => {
                 {previewTpl.workouts.map((w, i) => (
                   <div
                     key={i}
-                    className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-2"
+                    className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-emerald-500">
@@ -1150,17 +1203,25 @@ export const ProgramsView: React.FC = () => {
                         {w.exercises.length} {t.workouts.exercisesInWorkout}
                       </span>
                     </div>
-                    <div className="space-y-1 text-xs text-neutral-600 dark:text-neutral-400">
+                    <div className="space-y-1.5 text-xs text-neutral-600 dark:text-neutral-400">
                       {w.exercises.map((ex, eIdx) => (
-                        <div key={eIdx} className="flex items-center justify-between gap-2">
-                          <span className="truncate">
-                            {language === 'ar' ? ex.exerciseNameAr : ex.exerciseNameEn}
+                        <button
+                          key={eIdx}
+                          type="button"
+                          onClick={() => openExercisePreview(ex.exerciseId)}
+                          className="w-full py-1 px-1.5 rounded-lg hover:bg-white dark:hover:bg-[#17171A] flex items-center justify-between gap-2.5 text-start transition-colors cursor-pointer group"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <ExerciseThumbnail exerciseId={ex.exerciseId} size="xs" />
+                            <span className="truncate font-medium text-neutral-800 dark:text-neutral-200 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                              {language === 'ar' ? ex.exerciseNameAr : ex.exerciseNameEn}
+                            </span>
                           </span>
-                          <span className="font-mono tabular-nums shrink-0">
+                          <span className="font-mono tabular-nums shrink-0 text-[11px]">
                             {ex.sets}×{ex.targetRepsMin}-{ex.targetRepsMax}
                             {ex.targetRpe ? ` @RPE ${ex.targetRpe}` : ''}
                           </span>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>

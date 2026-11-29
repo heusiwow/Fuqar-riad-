@@ -214,7 +214,7 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
           )}
         </div>
         <div
-          className="inline-flex rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100/80 dark:bg-[#090A0B] p-0.5 text-[11px] font-medium"
+          className="inline-flex rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100/80 dark:bg-[#0F0F11] p-0.5 text-[11px] font-medium"
           role="group"
           aria-label={language === 'ar' ? 'عرض التشريح' : 'Anatomy view'}
         >
@@ -232,7 +232,7 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
               onClick={() => setViewMode(item.id)}
               className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 viewMode === item.id
-                  ? 'bg-white dark:bg-[#1A1D22] text-neutral-900 dark:text-neutral-100 shadow-xs'
+                  ? 'bg-white dark:bg-[#202024] text-neutral-900 dark:text-neutral-100 shadow-xs'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
               }`}
             >
@@ -250,7 +250,7 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
       >
         {/* ==================== ANTERIOR (FRONT) ==================== */}
         {(viewMode === 'both' || viewMode === 'front') && (
-          <div className="flex flex-col items-center w-full rounded-xl border border-neutral-200/80 dark:border-neutral-800/90 bg-gradient-to-b from-neutral-100/70 via-white to-neutral-100/40 dark:from-[#0E1116] dark:via-[#090A0D] dark:to-[#0E1116] p-2.5 sm:p-3">
+          <div className="flex flex-col items-center w-full rounded-xl border border-neutral-200/80 dark:border-neutral-800/90 bg-gradient-to-b from-neutral-100/70 via-white to-neutral-100/40 dark:from-[#141417] dark:via-[#0B0B0D] dark:to-[#141417] p-2.5 sm:p-3">
             <span className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
               {frontTitle}
             </span>
@@ -377,7 +377,7 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
 
         {/* ==================== LATERAL (SIDE PROFILE) ==================== */}
         {viewMode === 'side' && (
-          <div className="flex flex-col items-center w-full rounded-xl border border-neutral-200/80 dark:border-neutral-800/90 bg-gradient-to-b from-neutral-100/70 via-white to-neutral-100/40 dark:from-[#0E1116] dark:via-[#090A0D] dark:to-[#0E1116] p-2.5 sm:p-3">
+          <div className="flex flex-col items-center w-full rounded-xl border border-neutral-200/80 dark:border-neutral-800/90 bg-gradient-to-b from-neutral-100/70 via-white to-neutral-100/40 dark:from-[#141417] dark:via-[#0B0B0D] dark:to-[#141417] p-2.5 sm:p-3">
             <span className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
               {sideTitle}
             </span>
@@ -453,7 +453,7 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
 
         {/* ==================== POSTERIOR (BACK) ==================== */}
         {(viewMode === 'both' || viewMode === 'back') && (
-          <div className="flex flex-col items-center w-full rounded-xl border border-neutral-200/80 dark:border-neutral-800/90 bg-gradient-to-b from-neutral-100/70 via-white to-neutral-100/40 dark:from-[#0E1116] dark:via-[#090A0D] dark:to-[#0E1116] p-2.5 sm:p-3">
+          <div className="flex flex-col items-center w-full rounded-xl border border-neutral-200/80 dark:border-neutral-800/90 bg-gradient-to-b from-neutral-100/70 via-white to-neutral-100/40 dark:from-[#141417] dark:via-[#0B0B0D] dark:to-[#141417] p-2.5 sm:p-3">
             <span className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
               {backTitle}
             </span>
@@ -575,7 +575,7 @@ export const MuscleDiagram: React.FC<MuscleDiagramProps> = ({
 
       {/* Interactive Muscle Anatomy Inspector Card */}
       {showInspector && !compact && inspectorInfo && inspectorMuscle && (
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0F12] p-3.5 space-y-2">
+        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0F0F11] p-3.5 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-xs font-bold text-neutral-900 dark:text-neutral-100">

@@ -35,9 +35,10 @@ import {
   TrainingPhilosophy,
   WorkoutExerciseItem,
 } from '../../types/ironlog';
-import { detectFatigueAndSpikes } from '../../utils/calculations';
+import { detectFatigueAndSpikes, getLocalDateKey } from '../../utils/calculations';
 import { getApiUrl } from '../../utils/apiUrl';
 import { formatAppError } from '../../utils/errorMessages';
+import { NumericInput } from '../common/NumericInput';
 
 interface ChatMessage {
   id: string;
@@ -427,7 +428,7 @@ export const AIAssistantView: React.FC = () => {
               : `AI-designed draft (${genPhilosophy.replace('_', ' ')})`,
           scheduledDays,
           completedSessions: 0,
-          startDate: new Date().toISOString().slice(0, 10),
+          startDate: getLocalDateKey(),
           isAiGenerated: true,
           intensityGuidance: programDraft.intensityGuidance,
           progressionApproach: programDraft.progressionApproach,
@@ -645,7 +646,7 @@ export const AIAssistantView: React.FC = () => {
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">{t.apex.aiDisclaimer}</p>
         </div>
 
-        <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
+        <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
           {(
             [
               ['chat', t.apex.aiChatTab, Bot],
@@ -694,7 +695,7 @@ export const AIAssistantView: React.FC = () => {
 
       {/* TAB 1: AI COACH CHAT */}
       {tab === 'chat' && (
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl flex flex-col h-[66vh] min-h-[440px]">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none flex flex-col h-[66vh] min-h-[440px]">
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
             {messages.length === 0 ? (
               <div className="py-8 text-center space-y-4">
@@ -710,7 +711,7 @@ export const AIAssistantView: React.FC = () => {
                       key={idx}
                       type="button"
                       onClick={() => sendChat(qp)}
-                      className="px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/50 text-xs text-start cursor-pointer"
+                      className="px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/50 text-xs text-start cursor-pointer"
                     >
                       {qp}
                     </button>
@@ -727,7 +728,7 @@ export const AIAssistantView: React.FC = () => {
                     className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed ${
                       m.role === 'user'
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100'
+                        : 'bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100'
                     }`}
                   >
                     {m.text}
@@ -754,7 +755,7 @@ export const AIAssistantView: React.FC = () => {
               placeholder={
                 language === 'ar' ? 'اكتب سؤالك التدريبي هنا...' : 'Ask a training or coaching question...'
               }
-              className="flex-1 min-h-[44px] px-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+              className="flex-1 min-h-[44px] px-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
             />
             <button
               type="submit"
@@ -771,7 +772,7 @@ export const AIAssistantView: React.FC = () => {
       {/* TAB 2: EDITABLE AI PROGRAM GENERATOR & MODIFIER */}
       {tab === 'program' && (
         <div className="space-y-6">
-          <div className="inline-flex rounded-xl p-1 bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
+          <div className="inline-flex rounded-xl p-1 bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
             <button
               type="button"
               onClick={() => setProgMode('create')}
@@ -799,13 +800,13 @@ export const AIAssistantView: React.FC = () => {
           {progMode === 'modify' ? (
             <div className="space-y-5">
               {programs.length === 0 ? (
-                <div className="bg-white dark:bg-[#121417] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl p-6 text-sm text-neutral-500">
+                <div className="bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl p-6 text-sm text-neutral-500">
                   {t.apex.aiNoProgramsToModify}
                 </div>
               ) : (
                 <form
                   onSubmit={handleRequestModify}
-                  className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4"
+                  className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4"
                 >
                   <div>
                     <label className="block text-[11px] text-neutral-500 mb-1">
@@ -814,7 +815,7 @@ export const AIAssistantView: React.FC = () => {
                     <select
                       value={selectedTargetProgram?.id || ''}
                       onChange={(e) => setModifyProgramId(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                     >
                       {programs.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -833,7 +834,7 @@ export const AIAssistantView: React.FC = () => {
                       value={modifyInstruction}
                       onChange={(e) => setModifyInstruction(e.target.value)}
                       placeholder={t.apex.aiModifyInstruction}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                     />
                   </div>
                   <button
@@ -848,7 +849,7 @@ export const AIAssistantView: React.FC = () => {
               )}
 
               {modifyDraft && (
-                <div className="bg-white dark:bg-[#121417] border border-emerald-500/40 rounded-2xl p-5 space-y-4">
+                <div className="bg-white dark:bg-[#17171A] border border-emerald-500/40 rounded-2xl p-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <h3 className="text-lg font-bold">{modifyDraft.modifiedProgramName}</h3>
@@ -871,7 +872,7 @@ export const AIAssistantView: React.FC = () => {
                     {modifyDraft.workoutsToUpdate.map((wMod) => (
                       <div
                         key={wMod.workoutId}
-                        className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-2"
+                        className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2"
                       >
                         <p className="text-sm font-semibold">{wMod.name}</p>
                         <div className="divide-y divide-neutral-200 dark:divide-neutral-800/70 text-xs">
@@ -900,7 +901,7 @@ export const AIAssistantView: React.FC = () => {
             <>
           <form
             onSubmit={handleGenerateProgram}
-            className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4"
+            className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4"
           >
             <div className="space-y-1.5">
               <label className="block text-[11px] text-neutral-500">{t.apex.selectPhilosophy}</label>
@@ -919,7 +920,7 @@ export const AIAssistantView: React.FC = () => {
                     className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold border cursor-pointer ${
                       genPhilosophy === item.id
                         ? 'bg-emerald-600 border-emerald-500 text-white'
-                        : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
+                        : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
                     }`}
                   >
                     {item.label}
@@ -934,7 +935,7 @@ export const AIAssistantView: React.FC = () => {
                 <select
                   value={genLevel}
                   onChange={(e) => setGenLevel(e.target.value as DifficultyLevel)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                 >
                   {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map((l) => (
                     <option key={l} value={l}>
@@ -948,7 +949,7 @@ export const AIAssistantView: React.FC = () => {
                 <select
                   value={genGoal}
                   onChange={(e) => setGenGoal(e.target.value as TrainingGoal)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                 >
                   {(Object.keys(GOAL_LABELS) as TrainingGoal[]).map((g) => (
                     <option key={g} value={g}>
@@ -959,24 +960,24 @@ export const AIAssistantView: React.FC = () => {
               </div>
               <div>
                 <label className="block text-[11px] text-neutral-500 mb-1">{t.programs.weeklyFreq}</label>
-                <input
-                  type="number"
+                <NumericInput
                   min={2}
                   max={6}
+                  fallbackValue={4}
                   value={genDays}
-                  onChange={(e) => setGenDays(Number(e.target.value) || 4)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={setGenDays}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
                 <label className="block text-[11px] text-neutral-500 mb-1">{t.programs.durationWeeks}</label>
-                <input
-                  type="number"
+                <NumericInput
                   min={4}
                   max={16}
+                  fallbackValue={8}
                   value={genWeeks}
-                  onChange={(e) => setGenWeeks(Number(e.target.value) || 8)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={setGenWeeks}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
             </div>
@@ -993,7 +994,7 @@ export const AIAssistantView: React.FC = () => {
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
                         genEquip.includes(eq)
                           ? 'bg-emerald-600 border-emerald-500 text-white'
-                          : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800 text-neutral-500'
+                          : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-500'
                       }`}
                     >
                       {tLabel(EQUIPMENT_LABELS[eq], language)}
@@ -1013,7 +1014,7 @@ export const AIAssistantView: React.FC = () => {
                     ? 'تفضيلات إضافية (مثال: تركيز على الأكتاف والظهر)'
                     : 'Preferences (e.g., extra upper back & deltoid focus)'
                 }
-                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
               />
               <input
                 type="text"
@@ -1024,7 +1025,7 @@ export const AIAssistantView: React.FC = () => {
                     ? 'تمارين أو حركات يجب تجنبها (اختياري)'
                     : 'Exercises or movements to avoid (optional)'
                 }
-                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
               />
             </div>
 
@@ -1039,7 +1040,7 @@ export const AIAssistantView: React.FC = () => {
           </form>
 
           {programDraft && (
-            <div className="bg-white dark:bg-[#121417] border border-emerald-500/40 rounded-2xl p-5 space-y-5">
+            <div className="bg-white dark:bg-[#17171A] border border-emerald-500/40 rounded-2xl p-5 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex-1">
                   <input
@@ -1066,7 +1067,7 @@ export const AIAssistantView: React.FC = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-neutral-50 dark:bg-[#090A0B] p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-neutral-50 dark:bg-[#0F0F11] p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
                 <div>
                   <strong className="text-emerald-500 block mb-0.5">{t.apex.progressionMethod}</strong>
                   <p className="text-neutral-600 dark:text-neutral-300">{programDraft.progressionApproach}</p>
@@ -1085,7 +1086,7 @@ export const AIAssistantView: React.FC = () => {
                 {programDraft.workoutDays.map((day, dIdx) => (
                   <div
                     key={day.dayKey}
-                    className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-3"
+                    className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3"
                   >
                     <input
                       type="text"
@@ -1106,64 +1107,50 @@ export const AIAssistantView: React.FC = () => {
                         return (
                           <div
                             key={eIdx}
-                            className="grid grid-cols-12 gap-2 items-center bg-white dark:bg-[#121417] p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs"
+                            className="grid grid-cols-12 gap-2 items-center bg-white dark:bg-[#17171A] p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs"
                           >
                             <div className="col-span-12 sm:col-span-5 font-medium truncate">
                               {ref ? (language === 'ar' ? ref.nameAr : ref.nameEn) : ex.exerciseId}
                             </div>
                             <div className="col-span-3 sm:col-span-2">
-                              <input
-                                type="number"
+                              <NumericInput
                                 min={1}
                                 max={10}
+                                fallbackValue={3}
                                 value={ex.sets}
-                                onChange={(e) =>
-                                  updateDraftExercise(dIdx, eIdx, { sets: Number(e.target.value) || 3 })
-                                }
-                                aria-label={t.common.sets}
-                                className="w-full min-h-[34px] px-2 rounded-lg bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-center"
+                                onChange={(val) => updateDraftExercise(dIdx, eIdx, { sets: val })}
+                                ariaLabel={t.common.sets}
+                                className="w-full min-h-[34px] px-2 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-center tabular-nums"
                               />
                             </div>
                             <div className="col-span-4 sm:col-span-2 flex items-center gap-1">
-                              <input
-                                type="number"
+                              <NumericInput
                                 min={1}
                                 max={50}
+                                fallbackValue={8}
                                 value={ex.targetRepsMin}
-                                onChange={(e) =>
-                                  updateDraftExercise(dIdx, eIdx, {
-                                    targetRepsMin: Number(e.target.value) || 8,
-                                  })
-                                }
-                                className="w-full min-h-[34px] px-1 rounded-lg bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-center"
+                                onChange={(val) => updateDraftExercise(dIdx, eIdx, { targetRepsMin: val })}
+                                className="w-full min-h-[34px] px-1 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-center tabular-nums"
                               />
                               <span>-</span>
-                              <input
-                                type="number"
+                              <NumericInput
                                 min={1}
                                 max={50}
+                                fallbackValue={12}
                                 value={ex.targetRepsMax}
-                                onChange={(e) =>
-                                  updateDraftExercise(dIdx, eIdx, {
-                                    targetRepsMax: Number(e.target.value) || 12,
-                                  })
-                                }
-                                className="w-full min-h-[34px] px-1 rounded-lg bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-center"
+                                onChange={(val) => updateDraftExercise(dIdx, eIdx, { targetRepsMax: val })}
+                                className="w-full min-h-[34px] px-1 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-center tabular-nums"
                               />
                             </div>
                             <div className="col-span-3 sm:col-span-2">
-                              <input
-                                type="number"
+                              <NumericInput
                                 min={15}
                                 max={360}
                                 step={15}
+                                fallbackValue={90}
                                 value={ex.restSeconds}
-                                onChange={(e) =>
-                                  updateDraftExercise(dIdx, eIdx, {
-                                    restSeconds: Number(e.target.value) || 90,
-                                  })
-                                }
-                                className="w-full min-h-[34px] px-2 rounded-lg bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-center"
+                                onChange={(val) => updateDraftExercise(dIdx, eIdx, { restSeconds: val })}
+                                className="w-full min-h-[34px] px-2 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-center tabular-nums"
                               />
                             </div>
                             <div className="col-span-2 sm:col-span-1 flex justify-end">
@@ -1192,7 +1179,7 @@ export const AIAssistantView: React.FC = () => {
       {/* TAB 3: PERFORMANCE & FATIGUE ANALYSIS */}
       {tab === 'analysis' && (
         <div className="space-y-5">
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <h2 className="text-base font-semibold">{t.apex.aiAnalysisTab}</h2>
               <p className="text-xs text-neutral-500">
@@ -1214,7 +1201,7 @@ export const AIAssistantView: React.FC = () => {
 
           {analysisResult && (
             <div className="space-y-4">
-              <div className="bg-white dark:bg-[#121417] border border-emerald-500/40 rounded-2xl p-5 space-y-2">
+              <div className="bg-white dark:bg-[#17171A] border border-emerald-500/40 rounded-2xl p-5 space-y-2">
                 <h3 className="text-lg font-bold">{analysisResult.headline}</h3>
                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
@@ -1225,7 +1212,7 @@ export const AIAssistantView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-2.5">
+                <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-2.5">
                   <h4 className="text-sm font-bold text-emerald-500">
                     {language === 'ar' ? 'حقائق مرصودة من السجل' : 'Observed Facts (Logged Data)'}
                   </h4>
@@ -1236,7 +1223,7 @@ export const AIAssistantView: React.FC = () => {
                   </ul>
                 </div>
 
-                <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-2.5">
+                <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-2.5">
                   <h4 className="text-sm font-bold text-sky-500">
                     {language === 'ar' ? 'توصيات عملية' : 'Practical Recommendations'}
                   </h4>
@@ -1247,7 +1234,7 @@ export const AIAssistantView: React.FC = () => {
                   </ul>
                 </div>
 
-                <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-2.5">
+                <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-2.5">
                   <h4 className="text-sm font-bold text-emerald-500">
                     {language === 'ar' ? 'نقاط التطور' : 'Improving Areas'}
                   </h4>
@@ -1258,7 +1245,7 @@ export const AIAssistantView: React.FC = () => {
                   </ul>
                 </div>
 
-                <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-2.5">
+                <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-2.5">
                   <h4 className="text-sm font-bold text-amber-500">
                     {language === 'ar' ? 'أسئلة المتابعة الأسبوعية' : 'Weekly Check-In Questions'}
                   </h4>

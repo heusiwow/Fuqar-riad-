@@ -1,5 +1,6 @@
 import {
   Exercise,
+  GymSubscriptionRecord,
   Language,
   LiveExerciseEntry,
   MuscleGroup,
@@ -200,6 +201,55 @@ export function getLocalDateKey(date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+export function addLocalDaysKey(days: number, baseDateStr?: string): string {
+  let base: Date;
+  if (baseDateStr && /^\d{4}-\d{2}-\d{2}$/.test(baseDateStr)) {
+    const [y, m, d] = baseDateStr.split('-').map(Number);
+    base = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+  } else {
+    const now = new Date();
+    base = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+  }
+  if (Number.isNaN(base.getTime())) {
+    const now = new Date();
+    base = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+  }
+  base.setDate(base.getDate() + Math.trunc(days));
+  return getLocalDateKey(base);
+}
+
+export type SubscriptionExpiryState = 'active' | 'expiring_soon' | 'expired' | 'cancelled';
+
+export interface SubscriptionExpiryInfo {
+  daysLeft: number;
+  state: SubscriptionExpiryState;
+}
+
+export function evaluateSubscriptionExpiry(
+  sub: Pick<GymSubscriptionRecord, 'status' | 'endDate'>,
+  todayStr: string = getLocalDateKey()
+): SubscriptionExpiryInfo {
+  const cleanEnd = (sub.endDate || '').slice(0, 10);
+  let daysLeft = 0;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleanEnd) && /^\d{4}-\d{2}-\d{2}$/.test(todayStr)) {
+    const [ey, em, ed] = cleanEnd.split('-').map(Number);
+    const [ty, tm, td] = todayStr.split('-').map(Number);
+    const endUtc = Date.UTC(ey, (em || 1) - 1, ed || 1);
+    const todayUtc = Date.UTC(ty, (tm || 1) - 1, td || 1);
+    daysLeft = Math.round((endUtc - todayUtc) / 86400000);
+  }
+  if (sub.status === 'cancelled') {
+    return { daysLeft, state: 'cancelled' };
+  }
+  if (sub.status === 'expired' || daysLeft < 0) {
+    return { daysLeft, state: 'expired' };
+  }
+  if (daysLeft <= 5) {
+    return { daysLeft, state: 'expiring_soon' };
+  }
+  return { daysLeft, state: 'active' };
+}
+
 export function getStartOfWeekIso(date = new Date()): Date {
   const d = new Date(date);
   const day = d.getDay(); // 0 = Sun, 1 = Mon
@@ -349,13 +399,22 @@ export function getExerciseHistoryPoints(
   return points;
 }
 
+export function parseDisplayDate(value: string): Date {
+  const trimmed = (value || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [year, month, day] = trimmed.split('-').map(Number);
+    return new Date(year, month - 1, day, 12, 0, 0, 0);
+  }
+  return new Date(trimmed);
+}
+
 export function filterSessionsByCustomRange(
   sessions: WorkoutSessionHistory[],
   fromDate: string,
   toDate: string
 ): WorkoutSessionHistory[] {
-  const fromMs = fromDate ? new Date(fromDate).getTime() : 0;
-  const toMs = toDate ? new Date(`${toDate}T23:59:59`).getTime() : Number.POSITIVE_INFINITY;
+  const fromMs = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : 0;
+  const toMs = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
   return sessions.filter((s) => {
     const ms = new Date(s.completedAt).getTime();
     return ms >= fromMs && ms <= toMs;

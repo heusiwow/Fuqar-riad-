@@ -69,11 +69,11 @@ export const HistoryView: React.FC = () => {
       </div>
 
       {/* Filters */}
-      <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <select
           value={exerciseFilter}
           onChange={(e) => setExerciseFilter(e.target.value)}
-          className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+          className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
         >
           <option value="all">{t.history.filterExercise}: {t.common.all}</option>
           {allExercises.map((ex) => (
@@ -86,7 +86,7 @@ export const HistoryView: React.FC = () => {
         <select
           value={programFilter}
           onChange={(e) => setProgramFilter(e.target.value)}
-          className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+          className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
         >
           <option value="all">{t.history.filterProgram}: {t.common.all}</option>
           {programs.map((p) => (
@@ -102,7 +102,7 @@ export const HistoryView: React.FC = () => {
             type="date"
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
-            className="flex-1 min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
+            className="flex-1 min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
           />
         </div>
 
@@ -112,14 +112,14 @@ export const HistoryView: React.FC = () => {
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
-            className="flex-1 min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
+            className="flex-1 min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
           />
         </div>
       </div>
 
       {/* History List */}
       {filtered.length === 0 ? (
-        <div className="py-14 text-center bg-white dark:bg-[#121417] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl text-sm text-neutral-500">
+        <div className="py-14 text-center bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl text-sm text-neutral-500">
           {t.history.noHistory}
         </div>
       ) : (
@@ -129,7 +129,7 @@ export const HistoryView: React.FC = () => {
             return (
               <div
                 key={s.id}
-                className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-hidden"
+                className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none overflow-hidden"
               >
                 <button
                   onClick={() => setExpandedId(isExpanded ? null : s.id)}
@@ -186,7 +186,7 @@ export const HistoryView: React.FC = () => {
                       </div>
                     )}
                     {s.notes && (
-                      <p className="text-xs text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-[#090A0B] p-3 rounded-xl">
+                      <p className="text-xs text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-[#0F0F11] p-3 rounded-xl">
                         <strong>{t.common.notes}:</strong> {s.notes}
                       </p>
                     )}
@@ -195,7 +195,7 @@ export const HistoryView: React.FC = () => {
                       {s.exercises.map((ex) => (
                         <div
                           key={ex.itemId}
-                          className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80 space-y-2"
+                          className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80 space-y-2"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <button
@@ -218,7 +218,7 @@ export const HistoryView: React.FC = () => {
                               .map((st) => (
                                 <div
                                   key={st.setNumber}
-                                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between"
+                                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between"
                                 >
                                   <span className="text-neutral-500">#{st.setNumber}</span>
                                   <span className="font-semibold flex items-center gap-1.5">

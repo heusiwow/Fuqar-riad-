@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Copy,
   Edit3,
+  Eye,
   GripVertical,
   Play,
   Plus,
@@ -20,6 +21,8 @@ import {
 } from '../../services/firestoreService';
 import { Exercise, SetTechnique, WorkoutExerciseItem, WorkoutTemplate } from '../../types/ironlog';
 import { toDisplayWeight, toStorageKg } from '../../utils/calculations';
+import { NumericInput } from '../common/NumericInput';
+import { ExerciseThumbnail } from '../exercises/ExerciseThumbnail';
 
 export const WorkoutsView: React.FC = () => {
   const {
@@ -30,6 +33,7 @@ export const WorkoutsView: React.FC = () => {
     t,
     allExercises,
     workouts,
+    openExercisePreview,
     startWorkoutFromTemplate,
     showToast,
   } = useApp();
@@ -197,7 +201,7 @@ export const WorkoutsView: React.FC = () => {
         </div>
 
         <form onSubmit={handleSave} className="space-y-6">
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
@@ -209,7 +213,7 @@ export const WorkoutsView: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={language === 'ar' ? 'مثال: دفع علوي A' : 'e.g., Push Day A'}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
                 />
               </div>
               <div>
@@ -220,7 +224,7 @@ export const WorkoutsView: React.FC = () => {
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -255,7 +259,7 @@ export const WorkoutsView: React.FC = () => {
                     onDragStart={() => setDragIndex(idx)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={() => handleDrop(idx)}
-                    className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-3"
+                    className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -263,9 +267,18 @@ export const WorkoutsView: React.FC = () => {
                         <span className="font-mono text-xs text-emerald-500 font-semibold shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <h3 className="text-sm font-semibold truncate">
+                        <ExerciseThumbnail
+                          exerciseId={item.exerciseId}
+                          size="sm"
+                          onClick={() => openExercisePreview(item.exerciseId)}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => openExercisePreview(item.exerciseId)}
+                          className="text-start text-sm font-semibold truncate hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                        >
                           {language === 'ar' ? item.exerciseNameAr : item.exerciseNameEn}
-                        </h3>
+                        </button>
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
@@ -303,59 +316,53 @@ export const WorkoutsView: React.FC = () => {
                         <label className="block text-[11px] text-neutral-500 mb-1">
                           {t.workouts.targetSets}
                         </label>
-                        <input
-                          type="number"
+                        <NumericInput
                           min={1}
                           max={20}
+                          fallbackValue={3}
                           value={item.sets}
-                          onChange={(e) => updateItem(idx, { sets: Number(e.target.value) || 1 })}
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                          onChange={(val) => updateItem(idx, { sets: val })}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                         />
                       </div>
                       <div>
                         <label className="block text-[11px] text-neutral-500 mb-1">
                           {t.workouts.repRange} ({language === 'ar' ? 'الحد الأدنى' : 'Min'})
                         </label>
-                        <input
-                          type="number"
+                        <NumericInput
                           min={1}
                           max={100}
+                          fallbackValue={8}
                           value={item.targetRepsMin}
-                          onChange={(e) =>
-                            updateItem(idx, { targetRepsMin: Number(e.target.value) || 1 })
-                          }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                          onChange={(val) => updateItem(idx, { targetRepsMin: val })}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                         />
                       </div>
                       <div>
                         <label className="block text-[11px] text-neutral-500 mb-1">
                           {t.workouts.repRange} ({language === 'ar' ? 'الحد الأقصى' : 'Max'})
                         </label>
-                        <input
-                          type="number"
+                        <NumericInput
                           min={1}
                           max={100}
+                          fallbackValue={12}
                           value={item.targetRepsMax}
-                          onChange={(e) =>
-                            updateItem(idx, { targetRepsMax: Number(e.target.value) || 1 })
-                          }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                          onChange={(val) => updateItem(idx, { targetRepsMax: val })}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                         />
                       </div>
                       <div>
                         <label className="block text-[11px] text-neutral-500 mb-1">
                           {t.workouts.restSeconds}
                         </label>
-                        <input
-                          type="number"
+                        <NumericInput
                           min={0}
                           max={600}
                           step={15}
+                          fallbackValue={90}
                           value={item.restSeconds}
-                          onChange={(e) =>
-                            updateItem(idx, { restSeconds: Number(e.target.value) || 0 })
-                          }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                          onChange={(val) => updateItem(idx, { restSeconds: val })}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                         />
                       </div>
                     </div>
@@ -365,70 +372,83 @@ export const WorkoutsView: React.FC = () => {
                         <label className="block text-[11px] text-neutral-500 mb-1">
                           {t.apex.warmupSets}
                         </label>
-                        <input
-                          type="number"
+                        <NumericInput
                           min={0}
                           max={6}
+                          fallbackValue={0}
                           value={item.warmupSets ?? 0}
-                          onChange={(e) =>
-                            updateItem(idx, { warmupSets: Math.max(0, Number(e.target.value) || 0) })
-                          }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                          onChange={(val) => updateItem(idx, { warmupSets: Math.max(0, val) })}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                         />
                       </div>
                       <div>
                         <label className="block text-[11px] text-neutral-500 mb-1">
                           {t.apex.targetWeight} ({unit === 'lb' ? t.common.lb : t.common.kg})
                         </label>
-                        <input
-                          type="number"
+                        <NumericInput
+                          allowDecimal
+                          allowEmpty
                           min={0}
-                          step="0.5"
+                          max={1000}
                           placeholder="—"
                           value={item.targetWeightKg ? toDisplayWeight(item.targetWeightKg, unit) : ''}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? undefined : toStorageKg(Number(e.target.value) || 0, unit);
-                            updateItem(idx, { targetWeightKg: val });
-                          }}
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                          onChange={(val) =>
+                            updateItem(idx, {
+                              targetWeightKg: val > 0 ? toStorageKg(val, unit) : undefined,
+                            })
+                          }
+                          onOptionalChange={(val) =>
+                            updateItem(idx, {
+                              targetWeightKg:
+                                val !== undefined && val > 0 ? toStorageKg(val, unit) : undefined,
+                            })
+                          }
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                         />
                       </div>
                       <div>
                         <label className="block text-[11px] text-neutral-500 mb-1">
                           {t.apex.targetRpe}
                         </label>
-                        <input
-                          type="number"
+                        <NumericInput
+                          allowDecimal
+                          allowEmpty
                           min={1}
                           max={10}
-                          step="0.5"
                           placeholder="—"
                           value={item.targetRpe ?? ''}
-                          onChange={(e) =>
+                          onChange={(val) =>
+                            updateItem(idx, { targetRpe: Math.min(10, Math.max(1, val)) })
+                          }
+                          onOptionalChange={(val) =>
                             updateItem(idx, {
-                              targetRpe: e.target.value === '' ? undefined : Math.min(10, Math.max(1, Number(e.target.value))),
+                              targetRpe:
+                                val === undefined ? undefined : Math.min(10, Math.max(1, val)),
                             })
                           }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                         />
                       </div>
                       <div>
                         <label className="block text-[11px] text-neutral-500 mb-1">
                           {t.apex.targetRir}
                         </label>
-                        <input
-                          type="number"
+                        <NumericInput
+                          allowEmpty
                           min={0}
                           max={10}
-                          step={1}
                           placeholder="—"
                           value={item.targetRir ?? ''}
-                          onChange={(e) =>
+                          onChange={(val) =>
+                            updateItem(idx, { targetRir: Math.min(10, Math.max(0, val)) })
+                          }
+                          onOptionalChange={(val) =>
                             updateItem(idx, {
-                              targetRir: e.target.value === '' ? undefined : Math.min(10, Math.max(0, Number(e.target.value))),
+                              targetRir:
+                                val === undefined ? undefined : Math.min(10, Math.max(0, val)),
                             })
                           }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                         />
                       </div>
                       <div className="col-span-2 sm:col-span-1">
@@ -440,7 +460,7 @@ export const WorkoutsView: React.FC = () => {
                           onChange={(e) =>
                             updateItem(idx, { technique: e.target.value as SetTechnique })
                           }
-                          className="w-full min-h-[40px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                          className="w-full min-h-[40px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                         >
                           <option value="standard">{t.apex.techStandard}</option>
                           <option value="superset">{t.apex.techSuperset}</option>
@@ -460,7 +480,7 @@ export const WorkoutsView: React.FC = () => {
                           maxLength={8}
                           value={item.supersetGroup || 'A'}
                           onChange={(e) => updateItem(idx, { supersetGroup: e.target.value.toUpperCase() })}
-                          className="w-20 min-h-[34px] px-2.5 rounded-lg bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs text-center"
+                          className="w-20 min-h-[34px] px-2.5 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs text-center"
                         />
                       </div>
                     )}
@@ -470,7 +490,7 @@ export const WorkoutsView: React.FC = () => {
                       value={item.notes}
                       onChange={(e) => updateItem(idx, { notes: e.target.value })}
                       placeholder={t.workouts.exerciseNotes}
-                      className="w-full min-h-[38px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                      className="w-full min-h-[38px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                     />
                   </div>
                 ))}
@@ -499,7 +519,7 @@ export const WorkoutsView: React.FC = () => {
         {/* Exercise Picker Modal */}
         {pickerOpen && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="w-full max-w-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="w-full max-w-xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[85vh] flex flex-col overflow-hidden">
               <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center gap-3">
                 <Search className="w-4 h-4 text-neutral-400 shrink-0" />
                 <input
@@ -519,23 +539,50 @@ export const WorkoutsView: React.FC = () => {
               </div>
               <div className="flex-1 overflow-y-auto p-2 space-y-1">
                 {filteredPicker.map((ex) => (
-                  <button
+                  <div
                     key={ex.id}
-                    type="button"
-                    onClick={() => addExerciseToDraft(ex)}
-                    className="w-full px-3.5 py-2.5 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/70 text-start flex items-center justify-between gap-3 cursor-pointer"
+                    className="w-full px-2.5 py-2 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/70 flex items-center justify-between gap-3"
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">
-                        {language === 'ar' ? ex.nameAr : ex.nameEn}
-                      </p>
-                      <p className="text-xs text-neutral-500 truncate">
-                        {ex.primaryMuscles.map((m) => tLabel(MUSCLE_LABELS[m], language)).join(language === 'ar' ? '، ' : ', ')} ·{' '}
-                        {tLabel(EQUIPMENT_LABELS[ex.equipment], language)}
-                      </p>
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <ExerciseThumbnail
+                        exercise={ex}
+                        size="sm"
+                        showVideoBadge
+                        onClick={() => openExercisePreview(ex.id)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => addExerciseToDraft(ex)}
+                        className="min-w-0 flex-1 text-start cursor-pointer"
+                      >
+                        <p className="text-sm font-medium truncate">
+                          {language === 'ar' ? ex.nameAr : ex.nameEn}
+                        </p>
+                        <p className="text-xs text-neutral-500 truncate">
+                          {ex.primaryMuscles.map((m) => tLabel(MUSCLE_LABELS[m], language)).join(language === 'ar' ? '، ' : ', ')} ·{' '}
+                          {tLabel(EQUIPMENT_LABELS[ex.equipment], language)}
+                        </p>
+                      </button>
                     </div>
-                    <Plus className="w-4 h-4 text-emerald-500 shrink-0" />
-                  </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openExercisePreview(ex.id)}
+                        aria-label={language === 'ar' ? 'تفاصيل التمرين' : 'Exercise details'}
+                        className="p-2 rounded-lg hover:bg-neutral-200/70 dark:hover:bg-neutral-700/60 text-neutral-500 hover:text-emerald-500 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addExerciseToDraft(ex)}
+                        aria-label={t.common.add}
+                        className="p-2 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>
@@ -562,7 +609,7 @@ export const WorkoutsView: React.FC = () => {
       </div>
 
       {workouts.length === 0 ? (
-        <div className="py-14 text-center bg-white dark:bg-[#121417] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl px-4 space-y-4">
+        <div className="py-14 text-center bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl px-4 space-y-4">
           <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
             {t.workouts.noWorkouts}
           </p>
@@ -581,7 +628,7 @@ export const WorkoutsView: React.FC = () => {
             return (
               <div
                 key={w.id}
-                className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 flex flex-col justify-between gap-4"
+                className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -599,21 +646,28 @@ export const WorkoutsView: React.FC = () => {
                   </div>
 
                   {w.exercises.length > 0 && (
-                    <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800/80 space-y-1 text-xs text-neutral-600 dark:text-neutral-300">
+                    <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800/80 space-y-1.5 text-xs text-neutral-600 dark:text-neutral-300">
                       {w.exercises.slice(0, 4).map((ex) => (
-                        <div key={ex.itemId} className="flex items-center justify-between gap-2">
-                          <span className="truncate">
-                            {language === 'ar' ? ex.exerciseNameAr : ex.exerciseNameEn}
-                            {ex.technique && ex.technique !== 'standard'
-                              ? ` · ${
-                                  ex.technique === 'superset'
-                                    ? `${t.apex.techSuperset}${ex.supersetGroup ? ` ${ex.supersetGroup}` : ''}`
-                                    : ex.technique === 'circuit'
-                                      ? t.apex.techCircuit
-                                      : t.apex.techDropSet
-                                }`
-                              : ''}
-                          </span>
+                        <div key={ex.itemId} className="flex items-center justify-between gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => openExercisePreview(ex.exerciseId)}
+                            className="flex items-center gap-2 min-w-0 flex-1 text-start group hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                          >
+                            <ExerciseThumbnail exerciseId={ex.exerciseId} size="xs" />
+                            <span className="truncate">
+                              {language === 'ar' ? ex.exerciseNameAr : ex.exerciseNameEn}
+                              {ex.technique && ex.technique !== 'standard'
+                                ? ` · ${
+                                    ex.technique === 'superset'
+                                      ? `${t.apex.techSuperset}${ex.supersetGroup ? ` ${ex.supersetGroup}` : ''}`
+                                      : ex.technique === 'circuit'
+                                        ? t.apex.techCircuit
+                                        : t.apex.techDropSet
+                                  }`
+                                : ''}
+                            </span>
+                          </button>
                           <span className="font-mono tabular-nums text-neutral-500 shrink-0">
                             {ex.warmupSets
                               ? `${ex.warmupSets} ${language === 'ar' ? 'إحماء' : 'W'} + `

@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Dumbbell,
+  Eye,
   Minus,
   Plus,
   Search,
@@ -19,7 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import { ExerciseVideoViewer } from '../exercises/ExerciseVideoViewer';
+import { ExerciseThumbnail } from '../exercises/ExerciseThumbnail';
 import { MuscleDiagram } from '../common/MuscleDiagram';
+import { NumericInput } from '../common/NumericInput';
 import { useApp } from '../../context/AppContext';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS, SPLIT_LABELS, tLabel, WEEKDAYS } from '../../i18n/translations';
 import {
@@ -119,6 +122,7 @@ export const LiveWorkoutView: React.FC = () => {
     startWorkoutFromTemplate,
     startBlankWorkout,
     setActiveSection,
+    openExercisePreview,
     showToast,
   } = useApp();
 
@@ -568,11 +572,6 @@ export const LiveWorkoutView: React.FC = () => {
           (Date.now() - activeSession.startedAtMs - (activeSession.accumulatedPauseMs || 0)) / 1000
         )
       );
-      const prevSimilar = sessions.find(
-        (s) =>
-          (activeSession.workoutId && s.workoutId === activeSession.workoutId) ||
-          s.workoutName === activeSession.workoutName
-      );
       const result = await completeWorkoutSession(
         firebaseUser.uid,
         activeSession,
@@ -619,7 +618,7 @@ export const LiveWorkoutView: React.FC = () => {
     const completedExercisesCount = savedSession.exercises.filter((e) => !e.skipped).length;
     return (
       <div className="max-w-lg mx-auto py-8">
-        <div className="bg-white dark:bg-[#121417] border border-emerald-500/40 rounded-2xl p-6 text-center space-y-5">
+        <div className="bg-white dark:bg-[#17171A] border border-emerald-500/40 rounded-2xl p-6 text-center space-y-5">
           <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mx-auto">
             <Trophy className="w-6 h-6" />
           </div>
@@ -631,15 +630,15 @@ export const LiveWorkoutView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-3 gap-2.5 text-start font-mono tabular-nums">
-            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
               <span className="text-[11px] font-sans text-neutral-500 block">{t.common.duration}</span>
               <strong className="text-sm">{formatDuration(savedSession.durationSeconds)}</strong>
             </div>
-            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
               <span className="text-[11px] font-sans text-neutral-500 block">{t.common.sets}</span>
               <strong className="text-sm">{savedSession.totalSets}</strong>
             </div>
-            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
               <span className="text-[11px] font-sans text-neutral-500 block">{t.workouts.exercisesInWorkout}</span>
               <strong className="text-sm">{completedExercisesCount}</strong>
             </div>
@@ -651,7 +650,7 @@ export const LiveWorkoutView: React.FC = () => {
               {unlockedPRs.map((item, idx) => (
                 <div
                   key={idx}
-                  className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-sm"
+                  className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-sm"
                 >
                   <span className="font-medium">
                     {language === 'ar' ? item.exerciseNameAr : item.exerciseNameEn}
@@ -716,7 +715,7 @@ export const LiveWorkoutView: React.FC = () => {
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Active Course Section */}
         {activeProgram ? (
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 space-y-5">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
                 <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
@@ -771,7 +770,7 @@ export const LiveWorkoutView: React.FC = () => {
                     className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-start transition-colors shrink-0 cursor-pointer ${
                       isSelected
                         ? 'bg-emerald-600 border-emerald-500 text-white'
-                        : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/40'
+                        : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/40'
                     }`}
                   >
                     <p
@@ -800,19 +799,28 @@ export const LiveWorkoutView: React.FC = () => {
                     ? 'ترتيب التمارين المكتوبة في الكورس (من الأول للأخير):'
                     : 'Exercises in exact course order:'}
                 </p>
-                <div className="divide-y divide-neutral-200 dark:divide-neutral-800/80 border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-neutral-50/50 dark:bg-[#090A0B]">
+                <div className="divide-y divide-neutral-200 dark:divide-neutral-800/80 border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-neutral-50/50 dark:bg-[#0F0F11]">
                   {selectedWorkout.exercises.map((item, idx) => (
                     <div
                       key={item.itemId}
-                      className="px-4 py-3 flex items-center justify-between gap-3"
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0 w-6">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0 w-5">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <p className="text-sm font-medium truncate">
+                        <ExerciseThumbnail
+                          exerciseId={item.exerciseId}
+                          size="sm"
+                          onClick={() => openExercisePreview(item.exerciseId)}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => openExercisePreview(item.exerciseId)}
+                          className="text-start text-sm font-medium truncate hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                        >
                           {language === 'ar' ? item.exerciseNameAr : item.exerciseNameEn}
-                        </p>
+                        </button>
                       </div>
                       <span className="text-xs text-neutral-500 font-mono tabular-nums whitespace-nowrap shrink-0">
                         {getSetsCountLabel(item.sets, language)} ·{' '}
@@ -829,7 +837,7 @@ export const LiveWorkoutView: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500">
+              <div className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500">
                 {language === 'ar'
                   ? 'هذا اليوم يوم راحة في الكورس. يمكنك اختيار أي يوم تدريبي آخر من الأعلى أو بدء جدول آخر أدناه.'
                   : 'This day is marked as Rest in your course. Pick another training day above or choose a saved workout below.'}
@@ -837,7 +845,7 @@ export const LiveWorkoutView: React.FC = () => {
             )}
           </section>
         ) : (
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 space-y-4">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-4">
             <div className="space-y-1.5">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
                 {language === 'ar' ? 'اختر الكورس التدريبي أولاً' : 'Choose Your Training Course'}
@@ -891,7 +899,7 @@ export const LiveWorkoutView: React.FC = () => {
                   key={w.id}
                   type="button"
                   onClick={() => startWorkoutFromTemplate(w, activeProgram)}
-                  className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/50 rounded-2xl p-4 text-start space-y-1.5 transition-colors cursor-pointer"
+                  className="bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/50 rounded-2xl p-4 text-start space-y-1.5 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-semibold text-sm truncate">{w.name}</h3>
@@ -904,7 +912,7 @@ export const LiveWorkoutView: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500">
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500">
               {t.workouts.noWorkouts}
             </div>
           )}
@@ -953,7 +961,7 @@ export const LiveWorkoutView: React.FC = () => {
   const ringOffset = ringCircumference * (1 - restProgressPct / 100);
 
   const renderCourseListPanel = (isDesktopSidebar: boolean) => (
-    <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-hidden">
+    <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none overflow-hidden">
       <div className="px-4 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-bold">
@@ -1001,28 +1009,43 @@ export const LiveWorkoutView: React.FC = () => {
             const isComplete = totalCount > 0 && doneCount === totalCount;
             const isSelected = idx === currentExIdx && (isDesktopSidebar ? stage !== 'rest' : stage === 'exercise');
             return (
-              <button
+              <div
                 key={ex.itemId}
-                type="button"
                 onClick={() => handleOpenExercise(idx)}
-                className={`w-full min-h-[60px] px-4 py-3 text-start flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleOpenExercise(idx);
+                  }
+                }}
+                className={`w-full min-h-[60px] px-3.5 py-2.5 text-start flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-500/10'
                     : 'hover:bg-neutral-50 dark:hover:bg-neutral-900/60'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <div
-                    className={`w-8 h-8 rounded-xl font-mono text-xs font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                    className={`w-7 h-7 rounded-lg font-mono text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
                       isComplete
                         ? 'bg-emerald-600 text-white'
                         : isSelected
                           ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
-                          : 'bg-neutral-100 dark:bg-[#090A0B] text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800'
+                          : 'bg-neutral-100 dark:bg-[#0F0F11] text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800'
                     }`}
                   >
-                    {isComplete ? <Check className="w-4 h-4" /> : idx + 1}
+                    {isComplete ? <Check className="w-3.5 h-3.5" /> : idx + 1}
                   </div>
+                  <ExerciseThumbnail
+                    exerciseId={ex.exerciseId}
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openExercisePreview(ex.exerciseId);
+                    }}
+                  />
                   <div className="min-w-0">
                     <p
                       className={`text-sm font-semibold truncate ${
@@ -1046,7 +1069,7 @@ export const LiveWorkoutView: React.FC = () => {
                     isSelected ? 'text-emerald-500' : 'text-neutral-400'
                   }`}
                 />
-              </button>
+              </div>
             );
           })}
         </div>
@@ -1074,7 +1097,7 @@ export const LiveWorkoutView: React.FC = () => {
   );
 
   const renderRestCountdownStage = () => (
-    <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 text-center space-y-6">
+    <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 sm:p-8 text-center space-y-6">
       <div className="space-y-1">
         <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
           {language === 'ar' ? 'استراحة بين التمارين' : 'Rest Before Next Exercise'}
@@ -1143,7 +1166,7 @@ export const LiveWorkoutView: React.FC = () => {
             className={`min-h-[40px] px-3.5 rounded-xl text-xs font-mono font-semibold tabular-nums border cursor-pointer ${
               interRestTotal === preset
                 ? 'bg-emerald-600 border-emerald-500 text-white'
-                : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800'
+                : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800'
             }`}
           >
             {formatDuration(preset)}
@@ -1164,7 +1187,7 @@ export const LiveWorkoutView: React.FC = () => {
 
       {/* Next Up Preview */}
       {nextRestExercise && pendingNextExIdx !== null && (
-        <div className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-start space-y-1">
+        <div className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-start space-y-1">
           <p className="text-[11px] font-medium text-neutral-500">
             {language === 'ar'
               ? `التمرين التالي (${pendingNextExIdx + 1} من ${activeSession.exercises.length}):`
@@ -1204,7 +1227,7 @@ export const LiveWorkoutView: React.FC = () => {
   const renderActiveExerciseStage = () => {
     if (!currentExercise) {
       return (
-        <div className="bg-white dark:bg-[#121417] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl p-8 text-center space-y-3">
+        <div className="bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl p-8 text-center space-y-3">
           <p className="text-sm text-neutral-500">{t.workouts.pickExercise}</p>
           <button
             type="button"
@@ -1222,7 +1245,7 @@ export const LiveWorkoutView: React.FC = () => {
     const prevSetRef = previousExerciseData?.sets[selectedSetIdx];
 
     return (
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 sm:p-6 space-y-5">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:p-6 space-y-5">
         {/* Exercise Title & Target Summary */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
@@ -1293,7 +1316,7 @@ export const LiveWorkoutView: React.FC = () => {
 
         {/* Active Set Focused Step-by-Step Logger */}
         {activeSet && (
-          <div className="p-4 sm:p-5 rounded-2xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-4">
+          <div className="p-4 sm:p-5 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <h3 className="text-base font-bold font-mono tabular-nums">
@@ -1328,24 +1351,30 @@ export const LiveWorkoutView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => stepWeight(selectedSetIdx, unit === 'lb' ? -5 : -2.5)}
-                    className="min-h-[48px] min-w-[48px] rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-700 hover:border-emerald-500 flex items-center justify-center cursor-pointer"
+                    className="min-h-[48px] min-w-[48px] rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-700 hover:border-emerald-500 flex items-center justify-center cursor-pointer"
                     aria-label={language === 'ar' ? 'إنقاص الوزن' : 'Decrease weight'}
                   >
                     <Minus className="w-4 h-4" />
                   </button>
-                  <input
-                    type="number"
+                  <NumericInput
+                    allowDecimal
+                    allowEmpty
                     min={0}
-                    step="0.5"
+                    max={1000}
                     value={activeSet.weightKg > 0 ? toDisplayWeight(activeSet.weightKg, unit) : ''}
                     placeholder={prevSetRef ? formatWeight(prevSetRef.weightKg, unit) : '0'}
-                    onChange={(e) => handleSetFieldChange(selectedSetIdx, 'weight', e.target.value)}
-                    className="flex-1 min-w-0 min-h-[48px] px-2 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-700 font-mono text-xl font-bold tabular-nums text-center focus:outline-none focus:border-emerald-500"
+                    onChange={(val) =>
+                      handleSetFieldChange(selectedSetIdx, 'weight', String(val))
+                    }
+                    onOptionalChange={(val) =>
+                      handleSetFieldChange(selectedSetIdx, 'weight', val === undefined ? '' : String(val))
+                    }
+                    className="flex-1 w-full min-w-0 min-h-[48px] px-2 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-700 font-mono text-xl font-bold tabular-nums text-center focus:outline-none focus:border-emerald-500"
                   />
                   <button
                     type="button"
                     onClick={() => stepWeight(selectedSetIdx, unit === 'lb' ? 5 : 2.5)}
-                    className="min-h-[48px] min-w-[48px] rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-700 hover:border-emerald-500 flex items-center justify-center cursor-pointer"
+                    className="min-h-[48px] min-w-[48px] rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-700 hover:border-emerald-500 flex items-center justify-center cursor-pointer"
                     aria-label={language === 'ar' ? 'زيادة الوزن' : 'Increase weight'}
                   >
                     <Plus className="w-4 h-4" />
@@ -1362,24 +1391,29 @@ export const LiveWorkoutView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => stepReps(selectedSetIdx, -1)}
-                    className="min-h-[48px] min-w-[48px] rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-700 hover:border-emerald-500 flex items-center justify-center cursor-pointer"
+                    className="min-h-[48px] min-w-[48px] rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-700 hover:border-emerald-500 flex items-center justify-center cursor-pointer"
                     aria-label={language === 'ar' ? 'إنقاص عدة' : 'Decrease reps'}
                   >
                     <Minus className="w-4 h-4" />
                   </button>
-                  <input
-                    type="number"
+                  <NumericInput
+                    allowEmpty
                     min={0}
-                    step={1}
+                    max={200}
                     value={activeSet.reps > 0 ? activeSet.reps : ''}
                     placeholder={prevSetRef ? String(prevSetRef.reps) : '10'}
-                    onChange={(e) => handleSetFieldChange(selectedSetIdx, 'reps', e.target.value)}
-                    className="flex-1 min-w-0 min-h-[48px] px-2 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-700 font-mono text-xl font-bold tabular-nums text-center focus:outline-none focus:border-emerald-500"
+                    onChange={(val) =>
+                      handleSetFieldChange(selectedSetIdx, 'reps', String(val))
+                    }
+                    onOptionalChange={(val) =>
+                      handleSetFieldChange(selectedSetIdx, 'reps', val === undefined ? '' : String(val))
+                    }
+                    className="flex-1 w-full min-w-0 min-h-[48px] px-2 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-700 font-mono text-xl font-bold tabular-nums text-center focus:outline-none focus:border-emerald-500"
                   />
                   <button
                     type="button"
                     onClick={() => stepReps(selectedSetIdx, 1)}
-                    className="min-h-[48px] min-w-[48px] rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-700 hover:border-emerald-500 flex items-center justify-center cursor-pointer"
+                    className="min-h-[48px] min-w-[48px] rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-700 hover:border-emerald-500 flex items-center justify-center cursor-pointer"
                     aria-label={language === 'ar' ? 'زيادة عدة' : 'Increase reps'}
                   >
                     <Plus className="w-4 h-4" />
@@ -1438,7 +1472,7 @@ export const LiveWorkoutView: React.FC = () => {
                   className={`px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                     isCurrent
                       ? 'bg-emerald-500/8'
-                      : 'bg-white dark:bg-[#121417] hover:bg-neutral-50 dark:hover:bg-neutral-900/50'
+                      : 'bg-white dark:bg-[#17171A] hover:bg-neutral-50 dark:hover:bg-neutral-900/50'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -1448,7 +1482,7 @@ export const LiveWorkoutView: React.FC = () => {
                           ? 'bg-emerald-600 text-white'
                           : isCurrent
                             ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                            : 'bg-neutral-100 dark:bg-[#090A0B] text-neutral-500'
+                            : 'bg-neutral-100 dark:bg-[#0F0F11] text-neutral-500'
                       }`}
                     >
                       {s.completed ? <Check className="w-3.5 h-3.5" /> : s.setNumber}
@@ -1544,7 +1578,7 @@ export const LiveWorkoutView: React.FC = () => {
       )}
 
       {/* Clean Minimal Session Header (No useless elapsed stopwatch) */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 sm:px-5 flex items-center justify-between gap-3">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:px-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           {stage !== 'list' && (
             <button
@@ -1619,7 +1653,7 @@ export const LiveWorkoutView: React.FC = () => {
       {/* Add Exercise Modal */}
       {addExerciseOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl max-h-[85vh] flex flex-col overflow-hidden">
+          <div className="w-full max-w-xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[85vh] flex flex-col overflow-hidden">
             <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center gap-3">
               <Search className="w-4 h-4 text-neutral-400 shrink-0" />
               <input
@@ -1640,25 +1674,52 @@ export const LiveWorkoutView: React.FC = () => {
             </div>
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
               {filteredPickerExercises.map((ex) => (
-                <button
+                <div
                   key={ex.id}
-                  type="button"
-                  onClick={() => handleAddExerciseMidSession(ex)}
-                  className="w-full px-3.5 py-2.5 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/70 text-start flex items-center justify-between gap-3 cursor-pointer"
+                  className="w-full px-2.5 py-2 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/70 flex items-center justify-between gap-3"
                 >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {language === 'ar' ? ex.nameAr : ex.nameEn}
-                    </p>
-                    <p className="text-xs text-neutral-500 truncate">
-                      {ex.primaryMuscles
-                        .map((m) => tLabel(MUSCLE_LABELS[m], language))
-                        .join(language === 'ar' ? '، ' : ', ')}{' '}
-                      · {tLabel(EQUIPMENT_LABELS[ex.equipment], language)}
-                    </p>
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <ExerciseThumbnail
+                      exercise={ex}
+                      size="sm"
+                      showVideoBadge
+                      onClick={() => openExercisePreview(ex.id)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddExerciseMidSession(ex)}
+                      className="min-w-0 flex-1 text-start cursor-pointer"
+                    >
+                      <p className="text-sm font-medium truncate">
+                        {language === 'ar' ? ex.nameAr : ex.nameEn}
+                      </p>
+                      <p className="text-xs text-neutral-500 truncate">
+                        {ex.primaryMuscles
+                          .map((m) => tLabel(MUSCLE_LABELS[m], language))
+                          .join(language === 'ar' ? '، ' : ', ')}{' '}
+                        · {tLabel(EQUIPMENT_LABELS[ex.equipment], language)}
+                      </p>
+                    </button>
                   </div>
-                  <Plus className="w-4 h-4 text-emerald-500 shrink-0" />
-                </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openExercisePreview(ex.id)}
+                      aria-label={language === 'ar' ? 'تفاصيل التمرين' : 'Exercise details'}
+                      className="p-2 rounded-lg hover:bg-neutral-200/70 dark:hover:bg-neutral-700/60 text-neutral-500 hover:text-emerald-500 cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddExerciseMidSession(ex)}
+                      aria-label={t.common.add}
+                      className="p-2 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
               ))}
             </div>
           </div>
@@ -1668,7 +1729,7 @@ export const LiveWorkoutView: React.FC = () => {
       {/* Quick Exercise Form Guide Modal */}
       {guideOpen && currentExercise && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl max-h-[88vh] flex flex-col overflow-hidden">
+          <div className="w-full max-w-2xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[88vh] flex flex-col overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-base sm:text-lg font-bold truncate">
@@ -1694,13 +1755,13 @@ export const LiveWorkoutView: React.FC = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
-              <div className="inline-flex rounded-xl p-1 bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold">
+              <div className="inline-flex rounded-xl p-1 bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setGuideMode('video')}
                   className={`px-3 py-1.5 rounded-lg cursor-pointer ${
                     guideMode === 'video'
-                      ? 'bg-white dark:bg-[#1A1D22] text-emerald-600 dark:text-emerald-400 shadow-xs'
+                      ? 'bg-white dark:bg-[#202024] text-emerald-600 dark:text-emerald-400 shadow-xs'
                       : 'text-neutral-500'
                   }`}
                 >
@@ -1711,7 +1772,7 @@ export const LiveWorkoutView: React.FC = () => {
                   onClick={() => setGuideMode('2d')}
                   className={`px-3 py-1.5 rounded-lg cursor-pointer ${
                     guideMode === '2d'
-                      ? 'bg-white dark:bg-[#1A1D22] text-emerald-600 dark:text-emerald-400 shadow-xs'
+                      ? 'bg-white dark:bg-[#202024] text-emerald-600 dark:text-emerald-400 shadow-xs'
                       : 'text-neutral-500'
                   }`}
                 >
@@ -1730,7 +1791,7 @@ export const LiveWorkoutView: React.FC = () => {
                   compact
                 />
               ) : (
-                <div className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+                <div className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
                   <MuscleDiagram
                     primaryMuscles={currentExercise.primaryMuscles}
                     secondaryMuscles={currentExercise.secondaryMuscles}
@@ -1789,7 +1850,7 @@ export const LiveWorkoutView: React.FC = () => {
       {/* Discard Workout Confirmation Modal */}
       {discardConfirmOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 space-y-4">
+          <div className="w-full max-w-sm bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-4">
             <h3 className="text-base font-bold">
               {language === 'ar' ? 'إلغاء التمرين الحالي؟' : 'Cancel current workout?'}
             </h3>
@@ -1821,7 +1882,7 @@ export const LiveWorkoutView: React.FC = () => {
       {/* Finish Workout Confirmation Modal */}
       {finishModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 space-y-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-4">
             <h3 className="text-lg font-bold">{t.live.confirmFinishTitle}</h3>
             <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {t.live.confirmFinishDesc}
@@ -1839,7 +1900,7 @@ export const LiveWorkoutView: React.FC = () => {
                     className={`min-h-[40px] rounded-xl font-mono text-xs font-bold border cursor-pointer ${
                       sessionRpe === val
                         ? 'bg-emerald-600 border-emerald-500 text-white'
-                        : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800'
+                        : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800'
                     }`}
                   >
                     {val}

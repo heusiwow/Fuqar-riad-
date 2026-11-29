@@ -27,6 +27,7 @@ import {
 } from '../../services/firestoreService';
 import {
   AgeGroup,
+  CoachPermissions,
   DifficultyLevel,
   NotificationSettings,
   SplitType,
@@ -34,6 +35,8 @@ import {
 } from '../../types/ironlog';
 import { getLocalDateKey, toDisplayWeight, toStorageKg } from '../../utils/calculations';
 import { formatAppError } from '../../utils/errorMessages';
+import { parseNormalizedNumber, sanitizeNumericText } from '../../utils/numbers';
+import { CoachPermissionsPanel } from '../coach/CoachPermissionsPanel';
 import { OfflineAppCard } from '../common/PWAStatusControls';
 
 const DEFAULT_NOTIFICATIONS: NotificationSettings = {
@@ -55,7 +58,10 @@ export const ProfileSettingsView: React.FC = () => {
     isLocalDeviceMode,
     profile,
     userRole,
+    isCoach,
     isAdmin,
+    coachPermissions,
+    updateCoachPermissions,
     switchRole,
     athleteCoachLink,
     pendingJoinCode,
@@ -99,6 +105,7 @@ export const ProfileSettingsView: React.FC = () => {
     ...(profile?.notificationSettings || {}),
   });
   const [saving, setSaving] = useState(false);
+  const [savingPerms, setSavingPerms] = useState(false);
 
   // Coach Invite Code Claiming & Disconnect
   const [inviteCode, setInviteCode] = useState(() => pendingJoinCode || '');
@@ -147,14 +154,18 @@ export const ProfileSettingsView: React.FC = () => {
     if (!firebaseUser) return;
     setSaving(true);
     try {
+      const parsedHeight = parseNormalizedNumber(heightCm);
+      const parsedWeight = parseNormalizedNumber(weightInput);
+      const parsedTrainingAge = parseNormalizedNumber(trainingAgeMonths);
+      const parsedWeeklyFreq = parseNormalizedNumber(weeklyFrequency);
       await updateUserProfileSettings(firebaseUser.uid, {
         displayName: displayName.trim() || (language === 'ar' ? 'رياضي' : 'Athlete'),
         ageGroup,
-        heightCm: heightCm ? Number(heightCm) : undefined,
-        weightKg: weightInput ? toStorageKg(Number(weightInput), unit) : undefined,
+        heightCm: parsedHeight !== null ? parsedHeight : undefined,
+        weightKg: parsedWeight !== null ? toStorageKg(parsedWeight, unit) : undefined,
         experienceLevel,
-        trainingAgeMonths: trainingAgeMonths ? Number(trainingAgeMonths) : undefined,
-        weeklyFrequency: weeklyFrequency ? Number(weeklyFrequency) : 4,
+        trainingAgeMonths: parsedTrainingAge !== null ? parsedTrainingAge : undefined,
+        weeklyFrequency: parsedWeeklyFreq !== null ? parsedWeeklyFreq : 4,
         trainingGoal,
         preferredSplit,
         personalNotes,
@@ -165,6 +176,18 @@ export const ProfileSettingsView: React.FC = () => {
       showToast(t.common.errorGeneric, 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePermissionChange = async (next: CoachPermissions) => {
+    setSavingPerms(true);
+    try {
+      await updateCoachPermissions(next);
+      showToast(t.common.savedSuccess);
+    } catch {
+      showToast(t.common.errorGeneric, 'error');
+    } finally {
+      setSavingPerms(false);
     }
   };
 
@@ -266,7 +289,7 @@ export const ProfileSettingsView: React.FC = () => {
       </div>
 
       {/* Quick App Preferences */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <h2 className="text-base font-semibold">{t.profile.preferences}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Language */}
@@ -275,13 +298,13 @@ export const ProfileSettingsView: React.FC = () => {
               <Globe className="w-3.5 h-3.5" />
               {t.profile.language}
             </label>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#090A0B]">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#0F0F11]">
               <button
                 type="button"
                 onClick={() => setLanguage('en')}
                 className={`py-2 rounded-lg text-xs font-medium cursor-pointer ${
                   language === 'en'
-                    ? 'bg-white dark:bg-[#1A1D22] shadow-sm'
+                    ? 'bg-white dark:bg-[#202024] shadow-sm'
                     : 'text-neutral-500'
                 }`}
               >
@@ -292,7 +315,7 @@ export const ProfileSettingsView: React.FC = () => {
                 onClick={() => setLanguage('ar')}
                 className={`py-2 rounded-lg text-xs font-medium cursor-pointer ${
                   language === 'ar'
-                    ? 'bg-white dark:bg-[#1A1D22] shadow-sm'
+                    ? 'bg-white dark:bg-[#202024] shadow-sm'
                     : 'text-neutral-500'
                 }`}
               >
@@ -304,13 +327,13 @@ export const ProfileSettingsView: React.FC = () => {
           {/* Theme */}
           <div className="space-y-1.5">
             <label className="text-xs text-neutral-500">{t.profile.theme}</label>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#090A0B]">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#0F0F11]">
               <button
                 type="button"
                 onClick={() => setTheme('dark')}
                 className={`py-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   theme === 'dark'
-                    ? 'bg-white dark:bg-[#1A1D22] shadow-sm'
+                    ? 'bg-white dark:bg-[#202024] shadow-sm'
                     : 'text-neutral-500'
                 }`}
               >
@@ -322,7 +345,7 @@ export const ProfileSettingsView: React.FC = () => {
                 onClick={() => setTheme('light')}
                 className={`py-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   theme === 'light'
-                    ? 'bg-white dark:bg-[#1A1D22] shadow-sm'
+                    ? 'bg-white dark:bg-[#202024] shadow-sm'
                     : 'text-neutral-500'
                 }`}
               >
@@ -335,13 +358,13 @@ export const ProfileSettingsView: React.FC = () => {
           {/* Unit */}
           <div className="space-y-1.5">
             <label className="text-xs text-neutral-500">{t.profile.unit}</label>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#090A0B]">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#0F0F11]">
               <button
                 type="button"
                 onClick={() => setUnit('kg')}
                 className={`py-2 rounded-lg text-xs font-mono font-medium cursor-pointer ${
                   unit === 'kg'
-                    ? 'bg-white dark:bg-[#1A1D22] shadow-sm'
+                    ? 'bg-white dark:bg-[#202024] shadow-sm'
                     : 'text-neutral-500'
                 }`}
               >
@@ -352,7 +375,7 @@ export const ProfileSettingsView: React.FC = () => {
                 onClick={() => setUnit('lb')}
                 className={`py-2 rounded-lg text-xs font-mono font-medium cursor-pointer ${
                   unit === 'lb'
-                    ? 'bg-white dark:bg-[#1A1D22] shadow-sm'
+                    ? 'bg-white dark:bg-[#202024] shadow-sm'
                     : 'text-neutral-500'
                 }`}
               >
@@ -379,13 +402,13 @@ export const ProfileSettingsView: React.FC = () => {
                   : 'Switch between your personal Athlete workspace and Coach Control Center.'}
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#090A0B] shrink-0 min-w-[220px]">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] shrink-0 min-w-[220px]">
             <button
               type="button"
               onClick={() => switchRole('athlete')}
               className={`min-h-[38px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
                 userRole === 'athlete'
-                  ? 'bg-white dark:bg-[#1A1D22] shadow-sm text-emerald-600 dark:text-emerald-400'
+                  ? 'bg-white dark:bg-[#202024] shadow-sm text-emerald-600 dark:text-emerald-400'
                   : 'text-neutral-500'
               }`}
             >
@@ -396,7 +419,7 @@ export const ProfileSettingsView: React.FC = () => {
               onClick={() => switchRole('coach')}
               className={`min-h-[38px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
                 userRole === 'coach' || userRole === 'gym_admin'
-                  ? 'bg-white dark:bg-[#1A1D22] shadow-sm text-emerald-600 dark:text-emerald-400'
+                  ? 'bg-white dark:bg-[#202024] shadow-sm text-emerald-600 dark:text-emerald-400'
                   : 'text-neutral-500'
               }`}
             >
@@ -404,13 +427,22 @@ export const ProfileSettingsView: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Coach Role Permission Presets & Custom Module Toggles */}
+        {isCoach && (
+          <CoachPermissionsPanel
+            value={coachPermissions}
+            onChange={(next) => void handlePermissionChange(next)}
+            saving={savingPerms}
+          />
+        )}
       </section>
 
       {/* Install & Offline Mode Card */}
       <OfflineAppCard />
 
       {/* Coach Connection Card */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold flex items-center gap-2">
             <Link2 className="w-4 h-4 text-emerald-500" />
@@ -420,7 +452,7 @@ export const ProfileSettingsView: React.FC = () => {
             <button
               type="button"
               onClick={handleCopyUid}
-              className="min-h-[34px] px-3 rounded-lg bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-[11px] font-mono inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[34px] px-3 rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-[11px] font-mono inline-flex items-center gap-1.5 cursor-pointer"
               title={t.apex.athleteIdLabel}
             >
               <span className="text-neutral-500 font-sans">{t.apex.athleteIdLabel}:</span>
@@ -499,7 +531,7 @@ export const ProfileSettingsView: React.FC = () => {
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
                 placeholder={t.apex.coachInvitePlaceholder}
-                className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm uppercase"
+                className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm uppercase"
               />
               <button
                 type="submit"
@@ -515,7 +547,7 @@ export const ProfileSettingsView: React.FC = () => {
 
       {/* Profile & Notifications Form */}
       <form onSubmit={handleSave} className="space-y-6">
-        <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+        <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
           <h2 className="text-base font-semibold">{t.profile.personalInfo}</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -526,19 +558,19 @@ export const ProfileSettingsView: React.FC = () => {
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
               />
             </div>
 
             <div>
               <label className="block text-xs text-neutral-500 mb-1">{t.profile.height}</label>
               <input
-                type="number"
-                min={50}
-                max={280}
+                type="text"
+                inputMode="decimal"
+                dir="ltr"
                 value={heightCm}
-                onChange={(e) => setHeightCm(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                onChange={(e) => setHeightCm(sanitizeNumericText(e.target.value, true))}
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
               />
             </div>
 
@@ -547,13 +579,12 @@ export const ProfileSettingsView: React.FC = () => {
                 {t.profile.weight} ({unit === 'lb' ? t.common.lb : t.common.kg})
               </label>
               <input
-                type="number"
-                step="0.1"
-                min={20}
-                max={600}
+                type="text"
+                inputMode="decimal"
+                dir="ltr"
                 value={weightInput}
-                onChange={(e) => setWeightInput(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                onChange={(e) => setWeightInput(sanitizeNumericText(e.target.value, true))}
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
               />
             </div>
 
@@ -562,7 +593,7 @@ export const ProfileSettingsView: React.FC = () => {
               <select
                 value={experienceLevel}
                 onChange={(e) => setExperienceLevel(e.target.value as DifficultyLevel)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
               >
                 {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map((l) => (
                   <option key={l} value={l}>
@@ -575,24 +606,24 @@ export const ProfileSettingsView: React.FC = () => {
             <div>
               <label className="block text-xs text-neutral-500 mb-1">{t.profile.trainingAge}</label>
               <input
-                type="number"
-                min={0}
-                max={960}
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
                 value={trainingAgeMonths}
-                onChange={(e) => setTrainingAgeMonths(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                onChange={(e) => setTrainingAgeMonths(sanitizeNumericText(e.target.value, false))}
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
               />
             </div>
 
             <div>
               <label className="block text-xs text-neutral-500 mb-1">{t.profile.weeklyFreq}</label>
               <input
-                type="number"
-                min={1}
-                max={14}
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
                 value={weeklyFrequency}
-                onChange={(e) => setWeeklyFrequency(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                onChange={(e) => setWeeklyFrequency(sanitizeNumericText(e.target.value, false))}
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
               />
             </div>
 
@@ -601,7 +632,7 @@ export const ProfileSettingsView: React.FC = () => {
               <select
                 value={trainingGoal}
                 onChange={(e) => setTrainingGoal(e.target.value as TrainingGoal)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
               >
                 {(Object.keys(GOAL_LABELS) as TrainingGoal[]).map((g) => (
                   <option key={g} value={g}>
@@ -616,7 +647,7 @@ export const ProfileSettingsView: React.FC = () => {
               <select
                 value={preferredSplit}
                 onChange={(e) => setPreferredSplit(e.target.value as SplitType)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
               >
                 {(Object.keys(SPLIT_LABELS) as SplitType[]).map((s) => (
                   <option key={s} value={s}>
@@ -634,7 +665,7 @@ export const ProfileSettingsView: React.FC = () => {
               <select
                 value={ageGroup}
                 onChange={(e) => setAgeGroup(e.target.value as AgeGroup)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
               >
                 <option value="adult">{t.apex.ageAdult}</option>
                 <option value="youth">{t.apex.ageYouth}</option>
@@ -648,13 +679,13 @@ export const ProfileSettingsView: React.FC = () => {
               rows={3}
               value={personalNotes}
               onChange={(e) => setPersonalNotes(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
             />
           </div>
         </section>
 
         {/* Notifications & Reminders */}
-        <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+        <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">{t.profile.notificationsTitle}</h2>
             {typeof Notification !== 'undefined' && Notification.permission !== 'granted' && (
@@ -684,7 +715,7 @@ export const ProfileSettingsView: React.FC = () => {
             ).map(([key, label]) => (
               <label
                 key={key}
-                className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 cursor-pointer"
+                className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 cursor-pointer"
               >
                 <span className="text-xs font-medium">{label}</span>
                 <input
@@ -716,7 +747,7 @@ export const ProfileSettingsView: React.FC = () => {
                     value={remWorkoutTitle}
                     onChange={(e) => setRemWorkoutTitle(e.target.value)}
                     placeholder={workouts[0]?.name || (language === 'ar' ? 'يوم الدفع' : 'Push Day')}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                   />
                   <datalist id="ironlog-workout-titles">
                     {workouts.map((w) => (
@@ -732,7 +763,7 @@ export const ProfileSettingsView: React.FC = () => {
                     type="datetime-local"
                     value={remDateTime}
                     onChange={(e) => setRemDateTime(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
                   />
                 </div>
                 <button
@@ -758,7 +789,7 @@ export const ProfileSettingsView: React.FC = () => {
       </form>
 
       {/* Account & Security */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">{t.profile.accountSecurity}</h2>

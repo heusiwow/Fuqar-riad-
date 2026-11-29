@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Bell,
   CalendarClock,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   Search,
   Settings2,
   Trash2,
+  UserCheck,
   Users,
   Wallet,
   X,
@@ -22,6 +24,7 @@ import {
   deleteGymSubscription,
   ensureOrGetCoachCode,
   generateSafeId,
+  promoteSubscriptionMemberToRoster,
   saveGymSubscription,
   sendSubscriptionExpiryAlert,
   updateCoachCodeConfig,
@@ -31,27 +34,36 @@ import {
   GymSubscriptionRecord,
   SubscriptionPaymentStatus,
 } from '../../types/ironlog';
+import {
+  addLocalDaysKey,
+  evaluateSubscriptionExpiry,
+  getLocalDateKey,
+} from '../../utils/calculations';
 import { formatAppError } from '../../utils/errorMessages';
+import { parseNormalizedNumber, sanitizeNumericText } from '../../utils/numbers';
 import { exportGymAccountsPdf } from '../../utils/pdfExport';
+import { NumericInput } from '../common/NumericInput';
+import { PlayerOnboardingMigrationModal } from './PlayerOnboardingMigrationModal';
+
+interface GymAccountsViewProps {
+  onOpenMigrationModal?: (tab: 'register' | 'migrate') => void;
+}
 
 type SubFilter = 'all' | 'active' | 'attention' | 'unpaid';
 
 const FIXED_CURRENCY = 'د.ع';
 
 function addDaysIso(startIso: string, days: number): string {
-  const base = startIso ? new Date(`${startIso}T12:00:00Z`) : new Date();
-  if (Number.isNaN(base.getTime())) return new Date().toISOString().slice(0, 10);
-  base.setUTCDate(base.getUTCDate() + Math.max(1, days));
-  return base.toISOString().slice(0, 10);
+  return addLocalDaysKey(Math.max(1, days), startIso);
 }
 
 function diffDaysFromToday(endIso: string, todayIso: string): number {
-  const endMs = new Date(`${endIso}T00:00:00Z`).getTime();
-  const todayMs = new Date(`${todayIso}T00:00:00Z`).getTime();
-  return Math.round((endMs - todayMs) / (24 * 60 * 60 * 1000));
+  return evaluateSubscriptionExpiry({ status: 'active', endDate: endIso }, todayIso).daysLeft;
 }
 
-export const GymAccountsView: React.FC = () => {
+export const GymAccountsView: React.FC<GymAccountsViewProps> = ({
+  onOpenMigrationModal,
+}) => {
   const {
     firebaseUser,
     profile,
@@ -60,16 +72,14 @@ export const GymAccountsView: React.FC = () => {
     coachRoster,
     coachProfileCode,
     gymSubscriptions,
+    coachPermissions,
     showToast,
   } = useApp();
 
   const isAr = language === 'ar';
   const currencyLabel = isAr ? 'د.ع' : 'IQD';
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const soonCutoffStr = useMemo(
-    () => new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-    []
-  );
+  const todayStr = useMemo(() => getLocalDateKey(), []);
+  const soonCutoffStr = useMemo(() => addLocalDaysKey(5, todayStr), [todayStr]);
 
   const savedTiers = coachProfileCode?.subscriptionTiers || [];
   const activeRosterAthletes = useMemo(
@@ -110,6 +120,8 @@ export const GymAccountsView: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [savingSub, setSavingSub] = useState(false);
   const [sendingAlertId, setSendingAlertId] = useState<string | null>(null);
+  const [promotingSubId, setPromotingSubId] = useState<string | null>(null);
+  const [localMigrationTab, setLocalMigrationTab] = useState<'register' | 'migrate' | null>(null);
 
   const enrichedSubs = useMemo(() => {
     return gymSubscriptions.map((sub) => {
@@ -216,8 +228,11 @@ export const GymAccountsView: React.FC = () => {
 
   const handleAddTierDraft = () => {
     if (!newTierName.trim()) return;
-    const price = Math.max(0, Number(newTierPrice) || 0);
-    const durationDays = Math.max(1, Math.min(1825, Math.round(Number(newTierDays) || 30)));
+    const price = Math.max(0, parseNormalizedNumber(newTierPrice) ?? 0);
+    const durationDays = Math.max(
+      1,
+      Math.min(1825, Math.round(parseNormalizedNumber(newTierDays) ?? 30))
+    );
     setTiersDraft((prev) => [
       ...prev,
       {
@@ -245,8 +260,11 @@ export const GymAccountsView: React.FC = () => {
           {
             id: generateSafeId('tier'),
             name: newTierName.trim(),
-            price: Math.max(0, Number(newTierPrice) || 0),
-            durationDays: Math.max(1, Math.min(1825, Math.round(Number(newTierDays) || 30))),
+            price: Math.max(0, parseNormalizedNumber(newTierPrice) ?? 0),
+            durationDays: Math.max(
+              1,
+              Math.min(1825, Math.round(parseNormalizedNumber(newTierDays) ?? 30))
+            ),
             description: '',
           },
         ];
@@ -374,6 +392,7 @@ export const GymAccountsView: React.FC = () => {
     if (link) {
       setMemberName(link.athleteName);
       setAthleteUid(link.athleteUid || '');
+      if (link.athletePhone) setMemberPhone(link.athletePhone);
     }
   };
 
@@ -382,13 +401,14 @@ export const GymAccountsView: React.FC = () => {
     if (!firebaseUser || !memberName.trim()) return;
     setSavingSub(true);
     try {
-      const priceNum = Math.max(0, Number(tierPrice) || 0);
+      const priceNum = Math.max(0, parseNormalizedNumber(tierPrice) ?? 0);
+      const parsedPaid = Math.max(0, parseNormalizedNumber(amountPaid) ?? 0);
       const paidNum =
         paymentStatus === 'unpaid'
           ? 0
           : paymentStatus === 'paid'
             ? priceNum
-            : Math.min(priceNum, Math.max(0, Number(amountPaid) || 0));
+            : Math.min(priceNum, parsedPaid);
 
       const finalStatus = endDate < todayStr ? 'expired' : 'active';
       const subId = editingSubId || generateSafeId('gsub');
@@ -476,6 +496,32 @@ export const GymAccountsView: React.FC = () => {
     }
   };
 
+  const handlePromoteToAppRoster = async (sub: GymSubscriptionRecord) => {
+    if (!firebaseUser) return;
+    setPromotingSubId(sub.id);
+    try {
+      const coachName = profile?.displayName || (isAr ? 'الكابتن' : 'Coach');
+      const created = await promoteSubscriptionMemberToRoster(firebaseUser.uid, coachName, sub);
+      showToast(
+        isAr
+          ? `تم نقل ${sub.memberName} إلى سجل التطبيق بكود ${created.inviteCode}`
+          : `${sub.memberName} promoted to App Roster (${created.inviteCode})`
+      );
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setPromotingSubId(null);
+    }
+  };
+
+  const triggerMigrationModal = (tab: 'register' | 'migrate') => {
+    if (onOpenMigrationModal) {
+      onOpenMigrationModal(tab);
+    } else {
+      setLocalMigrationTab(tab);
+    }
+  };
+
   const handleExportPdf = async () => {
     setExportingPdf(true);
     try {
@@ -499,7 +545,7 @@ export const GymAccountsView: React.FC = () => {
       await exportGymAccountsPdf({
         language,
         coachName: profile?.displayName || (isAr ? 'الكابتن' : 'Coach'),
-        gymName: coachProfileCode?.gymName || (isAr ? 'القاعة الرياضية' : 'APEX Gym Hall'),
+        gymName: coachProfileCode?.gymName || (isAr ? 'القاعة الرياضية' : 'FORM Gym Hall'),
         coachCode: coachProfileCode?.coachCode,
         filterLabel,
         summary: summaryStats,
@@ -521,7 +567,7 @@ export const GymAccountsView: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Header & Top Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 sm:p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:p-5">
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-lg font-bold flex items-center gap-2">
@@ -529,7 +575,7 @@ export const GymAccountsView: React.FC = () => {
               {isAr ? 'سجل اشتراكات القاعة الرياضية' : 'Gym Subscriptions Ledger'}
             </h2>
             {coachProfileCode?.gymName && (
-              <span className="px-2.5 py-0.5 rounded-lg bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-medium">
+              <span className="px-2.5 py-0.5 rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-medium">
                 {coachProfileCode.gymName}
               </span>
             )}
@@ -545,6 +591,17 @@ export const GymAccountsView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {coachPermissions.manageAthletes && (
+            <button
+              type="button"
+              onClick={() => triggerMigrationModal('migrate')}
+              className="min-h-[42px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ArrowRightLeft className="w-4 h-4 text-emerald-500" />
+              {isAr ? 'نقل اللاعبين القدامى' : 'Migrate Old Players'}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => void openTiersModal()}
@@ -577,7 +634,7 @@ export const GymAccountsView: React.FC = () => {
 
       {/* Fixed Categories Quick Bar (One-Time Setup -> Instant 1-Tap Member Signup) */}
       {savedTiers.length > 0 ? (
-        <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-2.5">
+        <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-300 flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-emerald-500" />
@@ -599,7 +656,7 @@ export const GymAccountsView: React.FC = () => {
                 key={tier.id}
                 type="button"
                 onClick={() => openNewSubModal(tier.id)}
-                className="px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/60 hover:bg-emerald-500/5 text-xs flex items-center gap-2 cursor-pointer transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/60 hover:bg-emerald-500/5 text-xs flex items-center gap-2 cursor-pointer transition-colors"
               >
                 <span className="font-bold">{tier.name}</span>
                 <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
@@ -637,7 +694,7 @@ export const GymAccountsView: React.FC = () => {
 
       {/* Clean 3-Card Summary */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 flex items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-xs text-neutral-500 flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-emerald-500" />
@@ -651,13 +708,13 @@ export const GymAccountsView: React.FC = () => {
             </p>
           </div>
           {activeRosterAthletes.length > 0 && (
-            <span className="px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-[#090A0B] text-[11px] text-neutral-600 dark:text-neutral-300 font-medium">
+            <span className="px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-[#0F0F11] text-[11px] text-neutral-600 dark:text-neutral-300 font-medium">
               {isAr ? `تطبيق: ${activeRosterAthletes.length}` : `App: ${activeRosterAthletes.length}`}
             </span>
           )}
         </div>
 
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-1">
           <p className="text-xs text-neutral-500 flex items-center gap-1.5">
             <CreditCard className="w-3.5 h-3.5 text-emerald-500" />
             {isAr ? 'الإيرادات المستلمة' : 'Collected Revenue'}
@@ -673,7 +730,7 @@ export const GymAccountsView: React.FC = () => {
         <button
           type="button"
           onClick={() => setStatusFilter((prev) => (prev === 'unpaid' ? 'all' : 'unpaid'))}
-          className={`text-start bg-white dark:bg-[#121417] border rounded-2xl p-4 space-y-1 cursor-pointer transition-colors ${
+          className={`text-start bg-white dark:bg-[#17171A] border rounded-2xl p-4 space-y-1 cursor-pointer transition-colors ${
             statusFilter === 'unpaid'
               ? 'border-rose-500/60 bg-rose-500/5'
               : 'border-neutral-200 dark:border-neutral-800 hover:border-rose-500/40'
@@ -705,7 +762,7 @@ export const GymAccountsView: React.FC = () => {
             {alertItems.slice(0, 4).map(({ sub, daysLeft, effectiveState }) => (
               <div
                 key={`alert-${sub.id}`}
-                className="px-3 py-2.5 rounded-xl bg-white dark:bg-[#121417] border border-amber-500/25 flex items-center justify-between gap-2"
+                className="px-3 py-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-amber-500/25 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-bold truncate">{sub.memberName}</p>
@@ -767,7 +824,7 @@ export const GymAccountsView: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={isAr ? 'ابحث باسم المشترك أو الهاتف...' : 'Search member or phone...'}
-              className="w-full min-h-[40px] ps-10 pe-3 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+              className="w-full min-h-[40px] ps-10 pe-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
             />
           </div>
 
@@ -775,7 +832,7 @@ export const GymAccountsView: React.FC = () => {
             <select
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value)}
-              className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+              className="min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
             >
               <option value="all">{isAr ? 'كل الفئات' : 'All Categories'}</option>
               {savedTiers.map((tier) => (
@@ -787,7 +844,7 @@ export const GymAccountsView: React.FC = () => {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
           {(
             [
               ['all', isAr ? 'الكل' : 'All'],
@@ -814,7 +871,7 @@ export const GymAccountsView: React.FC = () => {
 
       {/* Simplified Ledger Rows */}
       {filteredSubs.length === 0 ? (
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-10 text-center space-y-3">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-10 text-center space-y-3">
           <Wallet className="w-8 h-8 text-emerald-500 mx-auto opacity-80" />
           <p className="text-sm font-semibold">
             {isAr ? 'لا توجد اشتراكات مسجلة في السجل بعد' : 'No gym subscriptions recorded yet'}
@@ -848,24 +905,28 @@ export const GymAccountsView: React.FC = () => {
           {filteredSubs.map(({ sub, daysLeft, effectiveState, remainingAmount }) => (
             <div
               key={sub.id}
-              className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+              className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
             >
               <div className="space-y-1.5 min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <h4 className="text-sm font-bold">{sub.memberName}</h4>
                   {sub.memberPhone && (
-                    <span className="text-xs font-mono text-neutral-500">{sub.memberPhone}</span>
+                    <span className="text-xs font-mono text-neutral-500 tabular-nums" dir="ltr">
+                      {sub.memberPhone}
+                    </span>
                   )}
-                  <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-[11px] font-semibold">
+                  <span aria-hidden="true" className="text-neutral-400">·</span>
+                  <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     {sub.tierName}
                   </span>
+                  <span aria-hidden="true" className="text-neutral-400">·</span>
                   <span
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                    className={`text-xs font-semibold tabular-nums ${
                       effectiveState === 'active'
-                        ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                        ? 'text-emerald-600 dark:text-emerald-400'
                         : effectiveState === 'expiring'
-                          ? 'bg-amber-500/12 text-amber-600 dark:text-amber-300'
-                          : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
+                          ? 'text-amber-600 dark:text-amber-300'
+                          : 'text-rose-600 dark:text-rose-400'
                     }`}
                   >
                     {effectiveState === 'active'
@@ -886,7 +947,7 @@ export const GymAccountsView: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500 tabular-nums">
                   <span className="font-mono">
                     {sub.startDate} → {sub.endDate}
                   </span>
@@ -906,6 +967,22 @@ export const GymAccountsView: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {!sub.linkId && coachPermissions.manageAthletes && (
+                  <button
+                    type="button"
+                    disabled={promotingSubId === sub.id}
+                    onClick={() => void handlePromoteToAppRoster(sub)}
+                    className="min-h-[36px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/50 hover:bg-emerald-500/8 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    title={isAr ? 'نقل اللاعب لسجل التطبيق وإصدار كود ربط' : 'Promote to App Roster'}
+                  >
+                    <UserCheck className="w-3.5 h-3.5 text-emerald-500" />
+                    {promotingSubId === sub.id
+                      ? '...'
+                      : isAr
+                        ? 'نقل للتطبيق'
+                        : 'Promote'}
+                  </button>
+                )}
                 {remainingAmount > 0 && (
                   <button
                     type="button"
@@ -964,7 +1041,7 @@ export const GymAccountsView: React.FC = () => {
           onClick={() => setTiersModalOpen(false)}
         >
           <div
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-5"
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -997,7 +1074,7 @@ export const GymAccountsView: React.FC = () => {
                     type="text"
                     value={gymNameDraft}
                     onChange={(e) => setGymNameDraft(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   />
                 </div>
                 <div className="min-h-[42px] px-3 rounded-xl bg-emerald-500/8 border border-emerald-500/25 flex items-center justify-between text-xs">
@@ -1035,7 +1112,7 @@ export const GymAccountsView: React.FC = () => {
                     {tiersDraft.map((tier, idx) => (
                       <div
                         key={tier.id}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800"
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800"
                       >
                         <input
                           type="text"
@@ -1046,36 +1123,37 @@ export const GymAccountsView: React.FC = () => {
                               prev.map((item, i) => (i === idx ? { ...item, name: val } : item))
                             );
                           }}
-                          className="sm:col-span-5 min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold"
+                          className="sm:col-span-5 min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold"
                         />
                         <div className="sm:col-span-3 flex items-center gap-1">
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
+                          <NumericInput
                             value={tier.price}
-                            onChange={(e) => {
-                              const val = Number(e.target.value) || 0;
+                            allowDecimal
+                            min={0}
+                            fallbackValue={0}
+                            onChange={(val) => {
                               setTiersDraft((prev) =>
                                 prev.map((item, i) => (i === idx ? { ...item, price: val } : item))
                               );
                             }}
-                            className="w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                            className="w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono tabular-nums text-xs"
                           />
                           <span className="text-[11px] text-neutral-500 shrink-0">{currencyLabel}</span>
                         </div>
                         <div className="sm:col-span-3 flex items-center gap-1">
-                          <input
-                            type="number"
-                            min={1}
+                          <NumericInput
                             value={tier.durationDays}
-                            onChange={(e) => {
-                              const val = Math.max(1, Number(e.target.value) || 30);
+                            min={1}
+                            max={1825}
+                            fallbackValue={30}
+                            onChange={(val) => {
                               setTiersDraft((prev) =>
-                                prev.map((item, i) => (i === idx ? { ...item, durationDays: val } : item))
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, durationDays: Math.round(val) } : item
+                                )
                               );
                             }}
-                            className="w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                            className="w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono tabular-nums text-xs"
                           />
                           <span className="text-[11px] text-neutral-500 shrink-0">
                             {isAr ? 'يوم' : 'd'}
@@ -1108,25 +1186,26 @@ export const GymAccountsView: React.FC = () => {
                     value={newTierName}
                     onChange={(e) => setNewTierName(e.target.value)}
                     placeholder={isAr ? 'اسم الفئة (مثال: اشتراك شهري)' : 'Category Name (e.g. Monthly)'}
-                    className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                    className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                   />
                   <input
-                    type="number"
-                    min={0}
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
                     value={newTierPrice}
-                    onChange={(e) => setNewTierPrice(e.target.value)}
+                    onChange={(e) => setNewTierPrice(sanitizeNumericText(e.target.value, true))}
                     placeholder={isAr ? 'السعر الثابت (د.ع)' : 'Fixed Price (IQD)'}
-                    className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                    className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
                   />
                   <div className="flex items-center gap-2">
                     <input
-                      type="number"
-                      min={1}
+                      type="text"
+                      inputMode="numeric"
+                      dir="ltr"
                       value={newTierDays}
-                      onChange={(e) => setNewTierDays(e.target.value)}
+                      onChange={(e) => setNewTierDays(sanitizeNumericText(e.target.value, false))}
                       placeholder={isAr ? 'الأيام' : 'Days'}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
                     />
                     <button
                       type="button"
@@ -1149,7 +1228,7 @@ export const GymAccountsView: React.FC = () => {
                       className={`px-2 py-0.5 rounded-md text-[11px] font-mono cursor-pointer border ${
                         newTierDays === String(d)
                           ? 'bg-emerald-600 text-white border-emerald-500'
-                          : 'bg-white dark:bg-[#121417] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
+                          : 'bg-white dark:bg-[#17171A] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
                       }`}
                     >
                       {d} {isAr ? 'يوم' : 'd'}
@@ -1182,7 +1261,7 @@ export const GymAccountsView: React.FC = () => {
           onClick={() => setSubModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1215,7 +1294,7 @@ export const GymAccountsView: React.FC = () => {
                     <select
                       value={selectedRosterLinkId}
                       onChange={(e) => handleRosterSelect(e.target.value)}
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                     >
                       <option value="manual">
                         {isAr ? '— كتابة اسم المشترك يدوياً —' : '— Enter member name manually —'}
@@ -1240,7 +1319,7 @@ export const GymAccountsView: React.FC = () => {
                       value={memberName}
                       onChange={(e) => setMemberName(e.target.value)}
                       placeholder={isAr ? 'مثال: علي حسين' : 'Full name'}
-                      className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1252,7 +1331,7 @@ export const GymAccountsView: React.FC = () => {
                       value={memberPhone}
                       onChange={(e) => setMemberPhone(e.target.value)}
                       placeholder="0770..."
-                      className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm"
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm"
                     />
                   </div>
                 </div>
@@ -1294,7 +1373,7 @@ export const GymAccountsView: React.FC = () => {
                           className={`p-3 rounded-xl border text-start cursor-pointer transition-colors ${
                             active
                               ? 'bg-emerald-500/12 border-emerald-500 text-neutral-900 dark:text-white'
-                              : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/40'
+                              : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/40'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1320,7 +1399,7 @@ export const GymAccountsView: React.FC = () => {
 
                 {/* Locked Price Summary & Optional Override Toggle */}
                 {selectedTierObj && !allowCustomOverride && (
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs">
                     <span>
                       {isAr ? 'السعر الثابت:' : 'Fixed Price:'}{' '}
                       <strong className="font-mono text-emerald-600 dark:text-emerald-400">
@@ -1338,7 +1417,7 @@ export const GymAccountsView: React.FC = () => {
                 )}
 
                 {(allowCustomOverride || savedTiers.length === 0 || selectedTierId === 'custom') && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
                     <div className="space-y-1">
                       <label className="text-[11px] font-medium text-neutral-500">
                         {isAr ? 'اسم الفئة' : 'Category Name'}
@@ -1349,7 +1428,7 @@ export const GymAccountsView: React.FC = () => {
                         value={customTierName}
                         onChange={(e) => setCustomTierName(e.target.value)}
                         placeholder={isAr ? 'مثال: اشتراك شهري' : 'Category'}
-                        className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                        className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1357,18 +1436,18 @@ export const GymAccountsView: React.FC = () => {
                         {isAr ? `السعر (${currencyLabel})` : `Price (${currencyLabel})`}
                       </label>
                       <input
-                        type="number"
-                        min={0}
-                        step="any"
+                        type="text"
+                        inputMode="decimal"
+                        dir="ltr"
                         required
                         value={tierPrice}
                         onChange={(e) => {
-                          const val = e.target.value;
+                          const val = sanitizeNumericText(e.target.value, true);
                           setTierPrice(val);
                           if (paymentStatus === 'paid') setAmountPaid(val);
                         }}
                         placeholder="0"
-                        className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                        className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
                       />
                     </div>
                   </div>
@@ -1400,7 +1479,7 @@ export const GymAccountsView: React.FC = () => {
                       className={`min-h-[38px] px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                         paymentStatus === st
                           ? 'bg-emerald-600 text-white border-emerald-500'
-                          : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
+                          : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
                       }`}
                     >
                       {lbl}
@@ -1411,19 +1490,19 @@ export const GymAccountsView: React.FC = () => {
                 {paymentStatus === 'partial' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center pt-1">
                     <input
-                      type="number"
-                      min={0}
-                      step="any"
+                      type="text"
+                      inputMode="decimal"
+                      dir="ltr"
                       required
                       value={amountPaid}
-                      onChange={(e) => setAmountPaid(e.target.value)}
+                      onChange={(e) => setAmountPaid(sanitizeNumericText(e.target.value, true))}
                       placeholder={isAr ? `المبلغ المدفوع الآن (${currencyLabel})` : `Paid now (${currencyLabel})`}
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
                     />
-                    <p className="text-xs font-mono text-rose-500 font-semibold">
+                    <p className="text-xs font-mono text-rose-500 font-semibold tabular-nums">
                       {isAr
-                        ? `المتبقي: ${formatMoney(Math.max(0, (Number(tierPrice) || 0) - (Number(amountPaid) || 0)))}`
-                        : `Remaining: ${formatMoney(Math.max(0, (Number(tierPrice) || 0) - (Number(amountPaid) || 0)))}`}
+                        ? `المتبقي: ${formatMoney(Math.max(0, (parseNormalizedNumber(tierPrice) ?? 0) - (parseNormalizedNumber(amountPaid) ?? 0)))}`
+                        : `Remaining: ${formatMoney(Math.max(0, (parseNormalizedNumber(tierPrice) ?? 0) - (parseNormalizedNumber(amountPaid) ?? 0)))}`}
                     </p>
                   </div>
                 )}
@@ -1447,7 +1526,7 @@ export const GymAccountsView: React.FC = () => {
                         setEndDate(addDaysIso(nextStart, matched.durationDays));
                       }
                     }}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1459,7 +1538,7 @@ export const GymAccountsView: React.FC = () => {
                     required
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
                   />
                 </div>
               </div>
@@ -1469,7 +1548,7 @@ export const GymAccountsView: React.FC = () => {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={isAr ? 'ملاحظة قصيرة (اختياري)...' : 'Short note (optional)...'}
-                className="w-full min-h-[38px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="w-full min-h-[38px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
               />
 
               <button
@@ -1488,6 +1567,13 @@ export const GymAccountsView: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {localMigrationTab && (
+        <PlayerOnboardingMigrationModal
+          initialTab={localMigrationTab}
+          onClose={() => setLocalMigrationTab(null)}
+        />
       )}
     </div>
   );

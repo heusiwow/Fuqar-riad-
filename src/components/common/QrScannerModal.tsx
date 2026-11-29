@@ -19,6 +19,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const claimingRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -34,7 +35,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
-    setCameraActive(false);
+    if (mountedRef.current) {
+      setCameraActive(false);
+    }
   };
 
   const handleDetectedRaw = async (rawValue: string) => {
@@ -83,15 +86,22 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
+      if (!mountedRef.current || !videoRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       const video = videoRef.current;
-      if (!video) return;
       video.srcObject = stream;
       await video.play();
+      if (!mountedRef.current) {
+        stopCamera();
+        return;
+      }
       setCameraActive(true);
 
       const scanFrame = () => {
-        if (!videoRef.current || !canvasRef.current || claimingRef.current) return;
+        if (!mountedRef.current || !videoRef.current || !canvasRef.current || claimingRef.current) return;
         const v = videoRef.current;
         if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
           const canvas = canvasRef.current;
@@ -114,17 +124,22 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
       };
       rafRef.current = requestAnimationFrame(scanFrame);
     } catch {
-      setCameraError(
-        isAr
-          ? 'تعذّر فتح الكاميرا. امنح الإذن للكاميرا أو استخدم خيار اختيار صورة الباركود أو الإدخال اليدوي.'
-          : 'Could not access the camera. Grant permission, upload a QR image, or enter the code manually.'
-      );
+      stopCamera();
+      if (mountedRef.current) {
+        setCameraError(
+          isAr
+            ? 'تعذّر فتح الكاميرا. امنح الإذن للكاميرا أو استخدم خيار اختيار صورة الباركود أو الإدخال اليدوي.'
+            : 'Could not access the camera. Grant permission, upload a QR image, or enter the code manually.'
+        );
+      }
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void startCamera();
     return () => {
+      mountedRef.current = false;
       stopCamera();
     };
   }, []);
@@ -180,7 +195,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
       }}
     >
       <div
-        className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4"
+        className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
@@ -262,7 +277,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
             placeholder={isAr ? 'أو أدخل رمز الكابتن (مثال: CAP-...)' : 'Or type code (e.g. CAP-...)'}
-            className="flex-1 min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs uppercase"
+            className="flex-1 min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs uppercase"
           />
           <button
             type="submit"

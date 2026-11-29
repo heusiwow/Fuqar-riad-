@@ -65,6 +65,7 @@ export type AppSection =
   | 'progress'
   | 'ai'
   | 'coach'
+  | 'supplements'
   | 'messaging'
   | 'admin'
   | 'profile';
@@ -100,6 +101,18 @@ export interface NotificationSettings {
   checkinReminder?: boolean;
 }
 
+export type CoachPermissionMode = 'coach_only' | 'coach_owner' | 'custom';
+
+export interface CoachPermissions {
+  mode: CoachPermissionMode;
+  manageAthletes: boolean;
+  manageCourses: boolean;
+  manageFinance: boolean;
+  manageTeam: boolean;
+  manageBroadcasts: boolean;
+  manageQr: boolean;
+}
+
 export interface UserProfile {
   uid: string;
   displayName: string;
@@ -122,6 +135,7 @@ export interface UserProfile {
   personalNotes?: string;
   favoriteExerciseIds: string[];
   activeProgramId?: string;
+  coachPermissions?: CoachPermissions;
   notificationSettings: NotificationSettings;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -433,6 +447,7 @@ export interface CoachingLink {
   coachName: string;
   athleteUid: string; // Empty string until athlete joins via inviteCode, or equals athleteUid when linked/managed
   athleteName: string;
+  athletePhone?: string;
   athleteEmail?: string;
   inviteCode: string;
   coachCode?: string;
@@ -556,6 +571,63 @@ export interface GymSubscriptionRecord {
   endDate: string;
   status: SubscriptionStatus;
   notes?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type CoachTeamRole = 'supervisor' | 'coach' | 'technician';
+
+export interface CoachTeamMemberPermissions {
+  canRegisterAthletes: boolean;
+  canAssignCourses: boolean;
+  canViewFinance: boolean;
+  canManageTeam: boolean;
+}
+
+export interface CoachTeamMember {
+  id: string;
+  coachId: string;
+  displayName: string;
+  teamRole: CoachTeamRole;
+  phone?: string;
+  specialty?: string;
+  shiftLabel?: string;
+  status: 'active' | 'inactive';
+  permissions: CoachTeamMemberPermissions;
+  notes?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type SupplementCategory =
+  | 'protein'
+  | 'creatine'
+  | 'amino_acids'
+  | 'pre_workout'
+  | 'vitamins'
+  | 'weight_gainers'
+  | 'accessories'
+  | 'other';
+
+export interface GymSupplementItem {
+  id: string;
+  barcode: string;
+  name: string;
+  category: SupplementCategory;
+  brand?: string;
+  sizeLabel?: string;
+  price?: number;
+  quantity: number;
+  notes?: string;
+  updatedAtIso?: string;
+}
+
+export interface GymStore {
+  coachId: string;
+  gymName?: string;
+  coachName?: string;
+  currency?: string;
+  items: GymSupplementItem[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }

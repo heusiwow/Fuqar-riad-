@@ -43,6 +43,8 @@ import {
   toStorageKg,
 } from '../../utils/calculations';
 import { formatAppError } from '../../utils/errorMessages';
+import { sanitizeNumericText } from '../../utils/numbers';
+import { NumericInput } from '../common/NumericInput';
 import {
   AthleteBundle,
   buildExerciseProgressionList,
@@ -166,7 +168,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
     const report =
       language === 'ar'
         ? `تقرير تقدّم المتدرّب — ${link.athleteName}\nالكورس: ${todayInfo.activeProgram?.name || link.assignedProgramName || '—'}\nالالتزام (28 يوماً): ${adherenceSummary.adherencePct}% (${formatArabicCount(adherenceSummary.completed28, 'حصة', 'حصتان', 'حصص', 'حصة')} من أصل ${adherenceSummary.planned28})\nأبرز الأرقام القياسية:\n${prSummary}`
-        : `APEX Athlete Progress Summary — ${link.athleteName}\nCourse: ${todayInfo.activeProgram?.name || link.assignedProgramName || '—'}\n28-Day Adherence: ${adherenceSummary.adherencePct}% (${adherenceSummary.completed28}/${adherenceSummary.planned28} sessions)\nTop PRs:\n${prSummary}`;
+        : `FORM Athlete Progress Summary — ${link.athleteName}\nCourse: ${todayInfo.activeProgram?.name || link.assignedProgramName || '—'}\n28-Day Adherence: ${adherenceSummary.adherencePct}% (${adherenceSummary.completed28}/${adherenceSummary.planned28} sessions)\nTop PRs:\n${prSummary}`;
 
     try {
       navigator.clipboard?.writeText(report);
@@ -347,7 +349,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="w-full max-w-4xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-4xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[92vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -414,7 +416,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
 
         {/* 4-Tab Bar */}
         {link.athleteUid && (
-          <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap gap-1.5 bg-neutral-50 dark:bg-[#090A0B]">
+          <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap gap-1.5 bg-neutral-50 dark:bg-[#0F0F11]">
             {(
               [
                 ['today', t.apex.coachTabTodayCourse],
@@ -430,7 +432,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                 className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
                   activeTab === tabKey
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
+                    : 'bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
                 }`}
               >
                 {tabLabel}
@@ -469,7 +471,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                     className={`p-4 rounded-2xl border space-y-3 ${
                       todayInfo.completedToday
                         ? 'border-emerald-500/40 bg-emerald-500/10'
-                        : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#090A0B]'
+                        : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0F0F11]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -501,7 +503,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         {todayInfo.todaySessions.map((ts) => (
                           <div
                             key={ts.id}
-                            className="p-3 rounded-xl bg-white dark:bg-[#121417] border border-emerald-500/30 space-y-1.5 text-xs"
+                            className="p-3 rounded-xl bg-white dark:bg-[#17171A] border border-emerald-500/30 space-y-1.5 text-xs"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <strong className="text-sm">{ts.workoutName}</strong>
@@ -529,7 +531,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                           {todayInfo.todayWorkout.exercises.map((ex, i) => (
                             <div
                               key={ex.itemId || `${ex.exerciseId}-${i}`}
-                              className="px-3 py-2 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 text-xs"
+                              className="px-3 py-2 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 text-xs"
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -554,7 +556,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
 
                   {/* Full Weekly Course Schedule */}
                   {todayInfo.activeProgram ? (
-                    <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-3">
+                    <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Calendar className="w-4 h-4 text-emerald-500" />
@@ -580,7 +582,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                           return (
                             <div
                               key={idx}
-                              className="p-3 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 space-y-1 text-xs"
+                              className="p-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 space-y-1 text-xs"
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-semibold text-neutral-500">
@@ -620,7 +622,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                   )}
 
                   {/* Quick Weekly Check-in */}
-                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row gap-2">
+                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       value={checkinText}
@@ -630,7 +632,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                           ? 'أرسل رسالة متابعة سريعة للاعب...'
                           : 'Send a quick weekly check-in prompt...'
                       }
-                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                     />
                     <button
                       type="button"
@@ -650,13 +652,13 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                 <div className="space-y-4">
                   {/* 28-Day Adherence Strip */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono tabular-nums">
-                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
                       <span className="text-[10px] font-sans text-neutral-500 block">
                         {t.apex.plannedLabel}
                       </span>
                       <strong className="text-base">{adherenceSummary.planned28}</strong>
                     </div>
-                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
                       <span className="text-[10px] font-sans text-neutral-500 block">
                         {t.apex.completedLabel}
                       </span>
@@ -664,7 +666,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         {adherenceSummary.completed28}
                       </strong>
                     </div>
-                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
                       <span className="text-[10px] font-sans text-neutral-500 block">
                         {t.apex.missedLabel}
                       </span>
@@ -676,7 +678,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         {adherenceSummary.missed28}
                       </strong>
                     </div>
-                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+                    <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
                       <span className="text-[10px] font-sans text-neutral-500 block">
                         {t.apex.adherenceLabel}
                       </span>
@@ -695,7 +697,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         return (
                           <div
                             key={s.id}
-                            className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-3"
+                            className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3"
                           >
                             <button
                               type="button"
@@ -727,7 +729,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                                 {s.exercises.map((ex, i) => (
                                   <div
                                     key={ex.itemId || `${ex.exerciseId}-${i}`}
-                                    className="p-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 space-y-1.5 text-xs"
+                                    className="p-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 space-y-1.5 text-xs"
                                   >
                                     <p className="font-semibold">
                                       {i + 1}.{' '}
@@ -747,7 +749,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                                             className={`px-2 py-1 rounded-lg font-mono text-[11px] tabular-nums border ${
                                               st.isPR
                                                 ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold'
-                                                : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#090A0B]'
+                                                : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0F0F11]'
                                             }`}
                                           >
                                             {formatWeight(st.weightKg, unit)} {unitText} × {st.reps}
@@ -776,7 +778,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                                   setFeedbackDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))
                                 }
                                 placeholder={t.apex.addCoachFeedback}
-                                className="flex-1 min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                                className="flex-1 min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                               />
                               <button
                                 type="button"
@@ -809,7 +811,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         {athleteData.prs.map((pr) => (
                           <div
                             key={pr.exerciseId}
-                            className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between text-xs"
+                            className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between text-xs"
                           >
                             <span className="truncate font-medium">
                               {language === 'ar' ? pr.exerciseNameAr : pr.exerciseNameEn}
@@ -824,7 +826,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                   </div>
 
                   {/* Strength Progression Series */}
-                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-3">
+                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3">
                     <h4 className="text-xs font-bold flex items-center gap-1.5">
                       <TrendingUp className="w-4 h-4 text-emerald-500" />
                       {t.apex.coachExerciseProgression}
@@ -837,7 +839,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         <select
                           value={activeProgression?.exerciseId || ''}
                           onChange={(e) => setSelectedExId(e.target.value)}
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
                         >
                           {progressionList.map((item) => (
                             <option key={item.exerciseId} value={item.exerciseId}>
@@ -849,7 +851,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         {activeProgression && (
                           <div className="space-y-2.5">
                             <div className="grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
-                              <div className="p-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
+                              <div className="p-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
                                 <span className="text-[10px] font-sans text-neutral-500 block">
                                   {language === 'ar' ? 'أول تسجيل' : 'Start Max'}
                                 </span>
@@ -857,7 +859,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                                   {formatWeight(activeProgression.earliestMaxKg, unit)} {unitText}
                                 </strong>
                               </div>
-                              <div className="p-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
+                              <div className="p-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
                                 <span className="text-[10px] font-sans text-neutral-500 block">
                                   {language === 'ar' ? 'آخر تسجيل' : 'Latest Max'}
                                 </span>
@@ -865,7 +867,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                                   {formatWeight(activeProgression.latestMaxKg, unit)} {unitText}
                                 </strong>
                               </div>
-                              <div className="p-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
+                              <div className="p-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
                                 <span className="text-[10px] font-sans text-neutral-500 block">
                                   {language === 'ar' ? 'التطوّر' : 'Net Delta'}
                                 </span>
@@ -896,7 +898,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                                 return (
                                   <div
                                     key={entry.sessionId}
-                                    className="p-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 space-y-1 text-xs"
+                                    className="p-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 space-y-1 text-xs"
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="text-neutral-500 truncate">
@@ -933,7 +935,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
               {activeTab === 'body' && (
                 <div className="space-y-5">
                   {/* Body Measurements */}
-                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-3">
+                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3">
                     <h4 className="text-xs font-bold flex items-center gap-1.5">
                       <Ruler className="w-4 h-4 text-emerald-500" />
                       {t.apex.coachBodyMeasurements} ({athleteData.measurements.length})
@@ -946,7 +948,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         {athleteData.measurements.slice(0, 8).map((m) => (
                           <div
                             key={m.id}
-                            className="p-3 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+                            className="p-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2 text-xs"
                           >
                             <span className="font-mono text-neutral-500">{m.date}</span>
                             <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
@@ -986,7 +988,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                   </div>
 
                   {/* Performance Goals */}
-                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-3">
+                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3">
                     <h4 className="text-xs font-bold flex items-center gap-1.5">
                       <Target className="w-4 h-4 text-emerald-500" />
                       {t.apex.goalsTitle} ({athleteData.goals.length})
@@ -997,7 +999,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         {athleteData.goals.map((g) => (
                           <div
                             key={g.id}
-                            className="p-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs"
+                            className="p-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs"
                           >
                             <div className="min-w-0">
                               <p className="font-semibold truncate">{g.title}</p>
@@ -1049,12 +1051,12 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         placeholder={
                           language === 'ar' ? 'إضافة هدف جديد...' : 'New target title...'
                         }
-                        className="sm:col-span-2 min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                        className="sm:col-span-2 min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                       />
                       <select
                         value={athGoalExId}
                         onChange={(e) => setAthGoalExId(e.target.value)}
-                        className="min-h-[38px] px-2 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                        className="min-h-[38px] px-2 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                       >
                         {allExercises.map((ex) => (
                           <option key={ex.id} value={ex.id}>
@@ -1064,11 +1066,12 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                       </select>
                       <div className="flex gap-1.5">
                         <input
-                          type="number"
-                          min={5}
+                          type="text"
+                          inputMode="decimal"
+                          dir="ltr"
                           value={athGoalWeight}
-                          onChange={(e) => setAthGoalWeight(e.target.value)}
-                          className="w-full min-h-[38px] px-2 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
+                          onChange={(e) => setAthGoalWeight(sanitizeNumericText(e.target.value, true))}
+                          className="w-full min-h-[38px] px-2 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
                         />
                         <button
                           type="submit"
@@ -1082,7 +1085,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                   </div>
 
                   {/* Editable Coaching Metadata & Lifecycle */}
-                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-3">
+                  <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold">{t.apex.editAthleteInfo}</span>
                       <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
@@ -1102,12 +1105,12 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         value={editAthName}
                         onChange={(e) => setEditAthName(e.target.value)}
                         placeholder={t.profile.displayName}
-                        className="sm:col-span-2 min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                        className="sm:col-span-2 min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                       />
                       <select
                         value={editAthLevel}
                         onChange={(e) => setEditAthLevel(e.target.value as DifficultyLevel)}
-                        className="min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                        className="min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                       >
                         {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map((l) => (
                           <option key={l} value={l}>
@@ -1115,13 +1118,13 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                           </option>
                         ))}
                       </select>
-                      <input
-                        type="number"
+                      <NumericInput
                         min={1}
                         max={14}
+                        fallbackValue={4}
                         value={editAthWeeklyTarget}
-                        onChange={(e) => setEditAthWeeklyTarget(Number(e.target.value) || 4)}
-                        className="min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
+                        onChange={setEditAthWeeklyTarget}
+                        className="min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
                       />
                     </div>
 
@@ -1129,7 +1132,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                       <select
                         value={editAthGroupId}
                         onChange={(e) => setEditAthGroupId(e.target.value)}
-                        className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                        className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                       >
                         <option value="">{language === 'ar' ? 'بدون مجموعة' : 'No squad'}</option>
                         {coachGroups.map((g) => (
@@ -1145,7 +1148,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                         placeholder={
                           language === 'ar' ? 'ملخص الهدف التدريبي' : 'Goal summary'
                         }
-                        className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                        className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                       />
                     </div>
 
@@ -1154,7 +1157,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                       value={coachNotesDraft}
                       onChange={(e) => setCoachNotesDraft(e.target.value)}
                       placeholder={t.apex.privateCoachNotes}
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
                     />
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

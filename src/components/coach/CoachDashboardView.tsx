@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -12,12 +14,16 @@ import {
   FolderPlus,
   Megaphone,
   MessageSquare,
+  Package,
+  Phone,
   Printer,
   QrCode,
   RefreshCw,
   Search,
   Send,
+  Settings2,
   Share2,
+  Shield,
   Trash2,
   UserPlus,
   Users,
@@ -27,7 +33,6 @@ import {
 import { useApp } from '../../context/AppContext';
 import { DIFFICULTY_LABELS, tLabel } from '../../i18n/translations';
 import {
-  createCoachingLinkInvite,
   deleteCoachGroup,
   ensureOrGetCoachCode,
   fetchLinkedAthleteData,
@@ -36,45 +41,73 @@ import {
   sendCoachMessage,
   updateCoachCodeConfig,
 } from '../../services/firestoreService';
-import { CoachAssignment, CoachingLink, DifficultyLevel } from '../../types/ironlog';
+import { CoachAssignment, CoachingLink } from '../../types/ironlog';
+import { evaluateSubscriptionExpiry, getLocalDateKey } from '../../utils/calculations';
 import { formatAppError } from '../../utils/errorMessages';
 import { exportCoachQrPosterPdf } from '../../utils/pdfExport';
 import { AthleteProgressModal } from './AthleteProgressModal';
+import { CoachTeamView } from './CoachTeamView';
 import { CustomCourseModal } from './CustomCourseModal';
 import { GymAccountsView } from './GymAccountsView';
+import { PlayerOnboardingMigrationModal } from './PlayerOnboardingMigrationModal';
 import { AthleteBundle, resolveAthleteTodayStatus } from './coachHelpers';
 
 type RosterStatusFilter = 'all' | 'active' | 'pending' | 'attention' | 'archived';
+type CoachConsoleTab = 'roster' | 'accounts' | 'team';
 
 export const CoachDashboardView: React.FC = () => {
   const {
     firebaseUser,
-    isLocalDeviceMode,
     profile,
     isCoach,
+    coachPermissions,
     language,
-    unit,
     t,
     coachGroups,
     coachRoster,
+    coachTeamMembers,
     coachAssignments,
     coachMessages,
     coachProfileCode,
     gymSubscriptions,
+    requestedCoachTab,
+    clearRequestedCoachTab,
     setActiveSection,
     openCoachChat,
     showToast,
   } = useApp();
 
-  const unitText = unit === 'lb' ? t.common.lb : t.common.kg;
+  const isAr = language === 'ar';
 
-  const [coachTab, setCoachTab] = useState<'roster' | 'accounts'>('roster');
+  const allowedTabs = useMemo<CoachConsoleTab[]>(() => {
+    const tabs: CoachConsoleTab[] = [];
+    if (coachPermissions.manageAthletes || coachPermissions.manageCourses) tabs.push('roster');
+    if (coachPermissions.manageFinance) tabs.push('accounts');
+    if (coachPermissions.manageTeam) tabs.push('team');
+    return tabs;
+  }, [coachPermissions]);
+
+  const [coachTab, setCoachTab] = useState<CoachConsoleTab>('roster');
+
+  useEffect(() => {
+    if (requestedCoachTab && allowedTabs.includes(requestedCoachTab)) {
+      setCoachTab(requestedCoachTab);
+      clearRequestedCoachTab();
+    }
+  }, [requestedCoachTab, allowedTabs, clearRequestedCoachTab]);
+
+  useEffect(() => {
+    if (allowedTabs.length > 0 && !allowedTabs.includes(coachTab)) {
+      setCoachTab(allowedTabs[0]);
+    }
+  }, [allowedTabs, coachTab]);
+
   const [selectedGroupId, setSelectedGroupId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<RosterStatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modals
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [migrationModalTab, setMigrationModalTab] = useState<'register' | 'migrate' | null>(null);
   const [groupOpen, setGroupOpen] = useState(false);
   const [announceOpen, setAnnounceOpen] = useState(false);
   const [masterQrOpen, setMasterQrOpen] = useState(false);
@@ -97,15 +130,6 @@ export const CoachDashboardView: React.FC = () => {
   // Group inline editing
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [editingGroupName, setEditingGroupName] = useState('');
-
-  // Add Athlete / Invite form
-  const [newAthName, setNewAthName] = useState('');
-  const [newAthGoal, setNewAthGoal] = useState('');
-  const [newAthLevel, setNewAthLevel] = useState<DifficultyLevel>('intermediate');
-  const [newAthWeeklyTarget, setNewAthWeeklyTarget] = useState(4);
-  const [newAthGroupId, setNewAthGroupId] = useState('');
-  const [newAthNotes, setNewAthNotes] = useState('');
-  const [creatingInvite, setCreatingInvite] = useState(false);
 
   // New Group form
   const [grpName, setGrpName] = useState('');
@@ -187,7 +211,7 @@ export const CoachDashboardView: React.FC = () => {
     if (typeof window === 'undefined') return `?join=${code}`;
     const origin = window.location.origin;
     if (!origin || origin === 'null' || origin.startsWith('file:')) {
-      return `https://apex.fitness/?join=${code}`;
+      return `https://form.fitness/?join=${code}`;
     }
     return `${origin}/?join=${code}`;
   };
@@ -201,7 +225,7 @@ export const CoachDashboardView: React.FC = () => {
     QRCode.toDataURL(getJoinUrl(qrLink.inviteCode), {
       width: 240,
       margin: 2,
-      color: { dark: '#090A0B', light: '#FFFFFF' },
+      color: { dark: '#0F0F11', light: '#FFFFFF' },
     })
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
@@ -223,7 +247,7 @@ export const CoachDashboardView: React.FC = () => {
     QRCode.toDataURL(getJoinUrl(coachProfileCode.coachCode), {
       width: 340,
       margin: 2,
-      color: { dark: '#090A0B', light: '#FFFFFF' },
+      color: { dark: '#0F0F11', light: '#FFFFFF' },
     })
       .then((url) => {
         if (!cancelled) setMasterQrDataUrl(url);
@@ -236,12 +260,30 @@ export const CoachDashboardView: React.FC = () => {
     };
   }, [masterQrOpen, coachProfileCode]);
 
-  const subscriptionAlertCount = useMemo(() => {
-    const soonCutoff = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    return gymSubscriptions.filter(
-      (s) => s.status !== 'cancelled' && (s.status === 'expired' || s.endDate <= soonCutoff)
-    ).length;
+  const subscriptionAlertDetails = useMemo(() => {
+    const todayKey = getLocalDateKey();
+    const evaluated = gymSubscriptions
+      .filter((s) => s.status !== 'cancelled')
+      .map((sub) => ({ sub, info: evaluateSubscriptionExpiry(sub, todayKey) }));
+    const expired = evaluated
+      .filter((x) => x.info.state === 'expired')
+      .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
+    const expiringSoon = evaluated
+      .filter((x) => x.info.state === 'expiring_soon')
+      .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
+    const total = expired.length + expiringSoon.length;
+    const sampleNames = [...expired, ...expiringSoon]
+      .slice(0, 3)
+      .map((x) => x.sub.memberName)
+      .filter(Boolean);
+    return {
+      total,
+      expiredCount: expired.length,
+      expiringSoonCount: expiringSoon.length,
+      sampleNames,
+    };
   }, [gymSubscriptions]);
+  const subscriptionAlertCount = subscriptionAlertDetails.total;
 
   const teamStats = useMemo(() => {
     const nonArchived = coachRoster.filter((l) => l.status !== 'archived');
@@ -303,7 +345,7 @@ export const CoachDashboardView: React.FC = () => {
       if (selectedGroupId !== 'all' && l.groupId !== selectedGroupId) return false;
       if (q) {
         const hay =
-          `${l.athleteName} ${l.inviteCode} ${l.goalSummary || ''} ${l.assignedProgramName || ''}`.toLowerCase();
+          `${l.athleteName} ${l.athletePhone || ''} ${l.inviteCode} ${l.goalSummary || ''} ${l.assignedProgramName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -312,7 +354,7 @@ export const CoachDashboardView: React.FC = () => {
 
   if (!isCoach) {
     return (
-      <div className="py-16 text-center space-y-3 bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6">
+      <div className="py-16 text-center space-y-3 bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6">
         <p className="text-sm text-neutral-500">
           {language === 'ar'
             ? 'لوحة المدرب متاحة لحسابات المدربين. يمكنك التبديل إلى حساب مدرب من الملف والإعدادات.'
@@ -329,37 +371,31 @@ export const CoachDashboardView: React.FC = () => {
     );
   }
 
-  const handleCreateInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firebaseUser) return;
-    const cleanAthName =
-      newAthName.trim() || (language === 'ar' ? 'لاعب جديد' : 'Walk-In Athlete');
-    setCreatingInvite(true);
-    try {
-      const created = await createCoachingLinkInvite(
-        firebaseUser.uid,
-        profile?.displayName || (language === 'ar' ? 'الكابتن' : 'Coach'),
-        cleanAthName,
-        {
-          groupId: newAthGroupId || undefined,
-          goalSummary: newAthGoal.trim(),
-          experienceLevel: newAthLevel,
-          weeklyTarget: newAthWeeklyTarget,
-          privateNotes: newAthNotes.trim(),
-        }
-      );
-      setNewAthName('');
-      setNewAthGoal('');
-      setNewAthNotes('');
-      setInviteOpen(false);
-      setQrLink(created);
-      showToast(t.common.savedSuccess);
-    } catch (err) {
-      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
-    } finally {
-      setCreatingInvite(false);
-    }
-  };
+  if (allowedTabs.length === 0) {
+    return (
+      <div className="py-16 text-center space-y-3 bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6">
+        <Shield className="w-8 h-8 text-emerald-500 mx-auto" />
+        <p className="text-sm font-semibold">
+          {isAr
+            ? 'جميع أقسام لوحة الكابتن مخفية حالياً حسب تخصيص صلاحياتك.'
+            : 'All Coach modules are currently hidden in your permissions settings.'}
+        </p>
+        <p className="text-xs text-neutral-500 max-w-md mx-auto">
+          {isAr
+            ? 'يمكنك تفعيل صلاحيات اللاعبين، الكورسات، الحسابات أو الفريق من الإعدادات في أي وقت.'
+            : 'Enable Athlete Roster, Courses, Gym Finance, or Team modules anytime in Profile Settings.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => setActiveSection('profile')}
+          className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+        >
+          <Settings2 className="w-4 h-4" />
+          {isAr ? 'فتح صلاحيات المدرب بالإعدادات' : 'Open Coach Permissions'}
+        </button>
+      </div>
+    );
+  }
 
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -476,12 +512,12 @@ export const CoachDashboardView: React.FC = () => {
     const url = getJoinUrl(link.inviteCode);
     const shareBody =
       language === 'ar'
-        ? `انضم إلى تدريبي على تطبيق APEX مع ${coachDisplay}.\nرمز الربط: ${link.inviteCode}\nالرابط المباشر: ${url}`
-        : `Join my training roster on APEX with ${coachDisplay}.\nInvite Code: ${link.inviteCode}\nDirect Link: ${url}`;
+        ? `انضم إلى تدريبي على تطبيق FORM مع ${coachDisplay}.\nرمز الربط: ${link.inviteCode}\nالرابط المباشر: ${url}`
+        : `Join my training roster on FORM with ${coachDisplay}.\nInvite Code: ${link.inviteCode}\nDirect Link: ${url}`;
     try {
       if (typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({
-          title: `APEX — ${link.inviteCode}`,
+          title: `FORM — ${link.inviteCode}`,
           text: shareBody,
           url,
         });
@@ -520,7 +556,7 @@ export const CoachDashboardView: React.FC = () => {
     setSavingMasterGym(true);
     try {
       await updateCoachCodeConfig(coachProfileCode.coachCode, {
-        gymName: masterGymNameDraft.trim() || (language === 'ar' ? 'القاعة الرياضية' : 'APEX Gym Hall'),
+        gymName: masterGymNameDraft.trim() || (language === 'ar' ? 'القاعة الرياضية' : 'FORM Gym Hall'),
         coachName: profile?.displayName || coachProfileCode.coachName,
       });
       showToast(t.common.savedSuccess);
@@ -552,115 +588,263 @@ export const CoachDashboardView: React.FC = () => {
     }
   };
 
+  const permissionBadgeLabel =
+    coachPermissions.mode === 'coach_only'
+      ? isAr
+        ? 'وضع: مدرب تدريب فقط'
+        : 'Mode: Training Coach'
+      : coachPermissions.mode === 'coach_owner'
+        ? isAr
+          ? 'وضع: مدرب + مالك قاعة'
+          : 'Mode: Coach & Gym Owner'
+        : isAr
+          ? 'وضع: صلاحيات مخصصة'
+          : 'Mode: Custom Access';
+
   return (
     <div className="space-y-6">
       {/* Header & Top Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+      <div className="bg-gradient-to-br from-white via-[#FAF8F3] to-emerald-50/40 dark:from-[#17171A] dark:via-[#17171A] dark:to-[#1E1A13] border border-neutral-200/85 dark:border-[#CFAF6B]/20 rounded-3xl shadow-[0_2px_10px_rgba(0,0,0,0.03)] dark:shadow-none p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-neutral-500">
+            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+              {coachProfileCode?.gymName || (isAr ? 'مكتب الكابتن وإدارة القاعة' : 'Coach Command Center')}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{permissionBadgeLabel}</span>
+          </div>
           <h1 className="text-2xl font-bold tracking-tight">{t.apex.coachDashboardTitle}</h1>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">
-            {language === 'ar'
-              ? 'إدارة اللاعبين، الباركود الدائم للقاعة، الكورسات المخصصة، وسجل حسابات واشتراكات القاعة.'
-              : 'Manage athletes, your permanent gym QR code, custom courses, and gym subscription accounts.'}
+          <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
+            {isAr
+              ? 'إدارة متكاملة للمتدربين، الكورسات التدريبية، الفريق والمالية حسب الصلاحيات المفعّلة.'
+              : 'Dedicated command workspace for athletes, training programs, team & finance based on your permissions.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => void handleOpenMasterQr()}
-            className="min-h-[42px] px-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            onClick={() => setActiveSection('supplements')}
+            className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <QrCode className="w-4 h-4" />
-            {language === 'ar' ? 'باركود الكابتن (للطباعة)' : 'Printable Coach QR'}
+            <Package className="w-4 h-4" />
+            {t.nav.supplements}
           </button>
+          {coachPermissions.manageQr && (
+            <button
+              type="button"
+              onClick={() => void handleOpenMasterQr()}
+              className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <QrCode className="w-4 h-4" />
+              {isAr ? 'باركود القاعة' : 'Printable Gym QR'}
+            </button>
+          )}
           {coachTab === 'roster' && (
             <>
               <button
                 type="button"
                 onClick={() => void loadAllActiveBundles()}
                 disabled={refreshingBundles}
-                className="min-h-[42px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <RefreshCw className={`w-3.5 h-3.5 text-emerald-500 ${refreshingBundles ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-emerald-500 ${refreshingBundles ? 'animate-spin' : ''}`}
+                />
                 {t.apex.coachRefreshStatus}
               </button>
-              <button
-                type="button"
-                onClick={() => setAnnounceOpen(true)}
-                className="min-h-[42px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Megaphone className="w-3.5 h-3.5 text-amber-500" />
-                {t.apex.sendAnnouncement}
-              </button>
-              <button
-                type="button"
-                onClick={() => setGroupOpen(true)}
-                className="min-h-[42px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <FolderPlus className="w-3.5 h-3.5 text-emerald-500" />
-                {t.apex.createGroupBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => setInviteOpen(true)}
-                className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <UserPlus className="w-4 h-4" />
-                {t.apex.addAthleteBtn}
-              </button>
+              {coachPermissions.manageBroadcasts && (
+                <button
+                  type="button"
+                  onClick={() => setAnnounceOpen(true)}
+                  className="min-h-[40px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Megaphone className="w-3.5 h-3.5 text-amber-500" />
+                  {t.apex.sendAnnouncement}
+                </button>
+              )}
+              {coachPermissions.manageAthletes && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setGroupOpen(true)}
+                    className="min-h-[40px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5 text-emerald-500" />
+                    {t.apex.createGroupBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMigrationModalTab('migrate')}
+                    className="min-h-[40px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-500" />
+                    {isAr ? 'نقل القدامى' : 'Migrate Old'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMigrationModalTab('register')}
+                    className="min-h-[40px] px-4.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    {isAr ? 'تسجيل لاعب' : 'Register Player'}
+                  </button>
+                </>
+              )}
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setActiveSection('profile')}
+            className="min-h-[40px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            title={isAr ? 'تخصيص الصلاحيات' : 'Customize Permissions'}
+          >
+            <Settings2 className="w-3.5 h-3.5 text-neutral-500" />
+            <span>{isAr ? 'الصلاحيات' : 'Permissions'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Coach Section Mode Switcher: Roster & Training vs Gym Accounts & Subscriptions */}
-      <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
-        <button
-          type="button"
-          onClick={() => setCoachTab('roster')}
-          className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors ${
-            coachTab === 'roster'
-              ? 'bg-emerald-600 text-white'
-              : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>{language === 'ar' ? 'المتدربون والكورسات' : 'Athletes & Training'}</span>
-          <span className="font-mono text-[11px] opacity-85">({teamStats.total})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setCoachTab('accounts')}
-          className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors ${
-            coachTab === 'accounts'
-              ? 'bg-emerald-600 text-white'
-              : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-          }`}
-        >
-          <Wallet className="w-4 h-4" />
-          <span>{language === 'ar' ? 'سجل الحسابات والاشتراكات' : 'Gym Accounts & Subscriptions'}</span>
-          {subscriptionAlertCount > 0 && (
-            <span
-              className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold ${
-                coachTab === 'accounts'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
-              }`}
-            >
-              {subscriptionAlertCount}
+      {/* Coach Section Mode Switcher (Strictly Gated by CoachPermissions) */}
+      <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
+        {(coachPermissions.manageAthletes || coachPermissions.manageCourses) && (
+          <button
+            type="button"
+            onClick={() => setCoachTab('roster')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              coachTab === 'roster'
+                ? 'bg-emerald-600 text-white'
+                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>{isAr ? 'المتدربون والكورسات' : 'Athletes & Training'}</span>
+            <span className="font-mono text-[11px] opacity-85 tabular-nums">({teamStats.total})</span>
+          </button>
+        )}
+        {coachPermissions.manageFinance && (
+          <button
+            type="button"
+            onClick={() => setCoachTab('accounts')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              coachTab === 'accounts'
+                ? 'bg-emerald-600 text-white'
+                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            <Wallet className="w-4 h-4" />
+            <span>{isAr ? 'الحسابات والاشتراكات' : 'Gym Accounts & Subscriptions'}</span>
+            {subscriptionAlertCount > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold tabular-nums ${
+                  coachTab === 'accounts'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                }`}
+              >
+                {subscriptionAlertCount}
+              </span>
+            )}
+          </button>
+        )}
+        {coachPermissions.manageTeam && (
+          <button
+            type="button"
+            onClick={() => setCoachTab('team')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              coachTab === 'team'
+                ? 'bg-emerald-600 text-white'
+                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            <Shield className="w-4 h-4" />
+            <span>{isAr ? 'فريق المدربين والفنيين' : 'Team & Staff'}</span>
+            <span className="font-mono text-[11px] opacity-85 tabular-nums">
+              ({coachTeamMembers.length})
             </span>
-          )}
-        </button>
+          </button>
+        )}
       </div>
 
-      {coachTab === 'accounts' ? (
-        <GymAccountsView />
+      {/* Cross-tab Subscription Expiry Alert Banner for Coach */}
+      {coachPermissions.manageFinance &&
+        coachTab !== 'accounts' &&
+        subscriptionAlertDetails.total > 0 && (
+          <section
+            role="alert"
+            className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                  {isAr
+                    ? `تنبيه الاشتراكات: ${subscriptionAlertDetails.total} لاعب بحاجة للمتابعة`
+                    : `Subscription Alert: ${subscriptionAlertDetails.total} member${subscriptionAlertDetails.total === 1 ? '' : 's'} need attention`}
+                </p>
+                <p className="text-xs text-amber-800/90 dark:text-amber-200/80 leading-relaxed">
+                  {isAr
+                    ? `منتهي: ${subscriptionAlertDetails.expiredCount} · ينتهي قريباً (≤5 أيام): ${subscriptionAlertDetails.expiringSoonCount}${
+                        subscriptionAlertDetails.sampleNames.length > 0
+                          ? ` — (${subscriptionAlertDetails.sampleNames.join('، ')})`
+                          : ''
+                      }`
+                    : `Expired: ${subscriptionAlertDetails.expiredCount} · Expiring soon (≤5d): ${subscriptionAlertDetails.expiringSoonCount}${
+                        subscriptionAlertDetails.sampleNames.length > 0
+                          ? ` — (${subscriptionAlertDetails.sampleNames.join(', ')})`
+                          : ''
+                      }`}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCoachTab('accounts')}
+              className="min-h-[40px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Wallet className="w-3.5 h-3.5" />
+              {isAr ? 'مراجعة الاشتراكات' : 'Review Subscriptions'}
+            </button>
+          </section>
+        )}
+
+      <AnimatePresence mode="wait" initial={false}>
+      {coachTab === 'accounts' && coachPermissions.manageFinance ? (
+        <motion.div
+          key="coach-tab-accounts"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <GymAccountsView
+            onOpenMigrationModal={(tab) => setMigrationModalTab(tab)}
+          />
+        </motion.div>
+      ) : coachTab === 'team' && coachPermissions.manageTeam ? (
+        <motion.div
+          key="coach-tab-team"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <CoachTeamView />
+        </motion.div>
       ) : (
-        <>
+        <motion.div
+          key="coach-tab-roster"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="space-y-6"
+        >
           {/* 4-Column Live KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-1">
           <p className="text-xs text-neutral-500">{t.apex.athleteRoster}</p>
           <p className="text-2xl font-bold font-mono tabular-nums">{teamStats.total}</p>
           <p className="text-[11px] text-neutral-500 font-mono tabular-nums">
@@ -669,7 +853,7 @@ export const CoachDashboardView: React.FC = () => {
           </p>
         </div>
 
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-1">
           <p className="text-xs text-neutral-500">{t.apex.coachKpiTodayScheduled}</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
             {teamStats.todayScheduledCount}
@@ -677,7 +861,7 @@ export const CoachDashboardView: React.FC = () => {
           <p className="text-[11px] text-neutral-500">{t.apex.coachTodayScheduled}</p>
         </div>
 
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-1">
           <p className="text-xs text-neutral-500">{t.apex.coachKpiCompletedToday}</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-emerald-500">
             {teamStats.completedTodayCount}
@@ -689,7 +873,7 @@ export const CoachDashboardView: React.FC = () => {
           </p>
         </div>
 
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-1">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-1">
           <p className="text-xs text-neutral-500">{t.apex.needsAttention}</p>
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-2xl font-bold font-mono tabular-nums text-amber-500">
@@ -715,11 +899,11 @@ export const CoachDashboardView: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.apex.searchAthletesPlaceholder}
-              className="w-full min-h-[42px] ps-10 pe-3.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+              className="w-full min-h-[42px] ps-10 pe-3.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
             {(
               [
                 ['all', `${t.apex.statusAll} (${teamStats.total})`],
@@ -754,7 +938,7 @@ export const CoachDashboardView: React.FC = () => {
               className={`min-h-[36px] px-3.5 rounded-xl text-xs font-medium border cursor-pointer whitespace-nowrap ${
                 selectedGroupId === 'all'
                   ? 'bg-emerald-600 border-emerald-500 text-white'
-                  : 'bg-white dark:bg-[#121417] border-neutral-200 dark:border-neutral-800'
+                  : 'bg-white dark:bg-[#17171A] border-neutral-200 dark:border-neutral-800'
               }`}
             >
               {t.common.all} ({teamStats.total})
@@ -762,7 +946,7 @@ export const CoachDashboardView: React.FC = () => {
             {coachGroups.map((g) => (
               <div key={g.id} className="inline-flex items-center gap-1">
                 {editingGroupId === g.id ? (
-                  <div className="inline-flex items-center gap-1 bg-white dark:bg-[#121417] border border-emerald-500 rounded-xl px-2 py-1">
+                  <div className="inline-flex items-center gap-1 bg-white dark:bg-[#17171A] border border-emerald-500 rounded-xl px-2 py-1">
                     <input
                       type="text"
                       value={editingGroupName}
@@ -795,7 +979,7 @@ export const CoachDashboardView: React.FC = () => {
                       className={`min-h-[36px] px-3.5 rounded-xl text-xs font-medium border cursor-pointer whitespace-nowrap ${
                         selectedGroupId === g.id
                           ? 'bg-emerald-600 border-emerald-500 text-white'
-                          : 'bg-white dark:bg-[#121417] border-neutral-200 dark:border-neutral-800'
+                          : 'bg-white dark:bg-[#17171A] border-neutral-200 dark:border-neutral-800'
                       }`}
                     >
                       {g.name}
@@ -829,7 +1013,7 @@ export const CoachDashboardView: React.FC = () => {
 
       {/* Athlete Roster Grid */}
       {filteredRoster.length === 0 ? (
-        <div className="py-14 text-center bg-white dark:bg-[#121417] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl px-4 space-y-4">
+        <div className="py-14 text-center bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl px-4 space-y-4">
           <Users className="w-8 h-8 text-neutral-400 mx-auto" />
           <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
             {coachRoster.length === 0
@@ -839,22 +1023,36 @@ export const CoachDashboardView: React.FC = () => {
               : t.common.noResults}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void handleOpenMasterQr()}
-              className="min-h-[44px] px-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <QrCode className="w-4 h-4" />
-              {language === 'ar' ? 'باركود الكابتن (للطباعة)' : 'Printable Coach QR'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setInviteOpen(true)}
-              className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <UserPlus className="w-4 h-4" />
-              {t.apex.addAthleteBtn}
-            </button>
+            {coachPermissions.manageQr && (
+              <button
+                type="button"
+                onClick={() => void handleOpenMasterQr()}
+                className="min-h-[44px] px-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <QrCode className="w-4 h-4" />
+                {isAr ? 'باركود الكابتن (للطباعة)' : 'Printable Coach QR'}
+              </button>
+            )}
+            {coachPermissions.manageAthletes && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMigrationModalTab('migrate')}
+                  className="min-h-[44px] px-5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <ArrowRightLeft className="w-4 h-4 text-emerald-500" />
+                  {isAr ? 'نقل اللاعبين القدامى' : 'Migrate Old Players'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMigrationModalTab('register')}
+                  className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  {t.apex.addAthleteBtn}
+                </button>
+              </>
+            )}
           </div>
         </div>
       ) : (
@@ -878,7 +1076,7 @@ export const CoachDashboardView: React.FC = () => {
             return (
               <div
                 key={link.id}
-                className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 flex flex-col justify-between gap-4"
+                className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
                   {/* Card Header */}
@@ -913,6 +1111,15 @@ export const CoachDashboardView: React.FC = () => {
                             <span>{grp.name}</span>
                           </>
                         )}
+                        {link.athletePhone && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1 font-mono tabular-nums" dir="ltr">
+                              <Phone className="w-3 h-3" />
+                              {link.athletePhone}
+                            </span>
+                          </>
+                        )}
                       </div>
                       {(link.needsAttention || overdue) && link.status === 'active' && (
                         <p className="text-xs font-semibold text-amber-500 inline-flex items-center gap-1 mt-1">
@@ -922,31 +1129,33 @@ export const CoachDashboardView: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => copyCode(link.inviteCode)}
-                        className="min-h-[34px] px-2.5 rounded-lg bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
-                        title={language === 'ar' ? 'نسخ الرمز' : 'Copy Code'}
-                      >
-                        <span>{link.inviteCode}</span>
-                        <Copy className="w-3 h-3 text-neutral-400" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setQrLink(link)}
-                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500 cursor-pointer"
-                        title={t.apex.coachInviteQrLinkBtn}
-                        aria-label={t.apex.coachInviteQrLinkBtn}
-                      >
-                        <QrCode className="w-3.5 h-3.5 text-emerald-500" />
-                      </button>
-                    </div>
+                    {coachPermissions.manageQr && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => copyCode(link.inviteCode)}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                          title={language === 'ar' ? 'نسخ الرمز' : 'Copy Code'}
+                        >
+                          <span>{link.inviteCode}</span>
+                          <Copy className="w-3 h-3 text-neutral-400" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setQrLink(link)}
+                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500 cursor-pointer"
+                          title={t.apex.coachInviteQrLinkBtn}
+                          aria-label={t.apex.coachInviteQrLinkBtn}
+                        >
+                          <QrCode className="w-3.5 h-3.5 text-emerald-500" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Active Course + Today's Scheduled vs Completed Preview */}
                   {link.status === 'active' && link.athleteUid ? (
-                    <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs">
+                    <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-neutral-800 dark:text-neutral-200 truncate flex items-center gap-1.5">
                           <Dumbbell className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -1054,7 +1263,7 @@ export const CoachDashboardView: React.FC = () => {
 
                 {/* Bottom Action Strip */}
                 <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-neutral-200 dark:border-neutral-800">
-                  {link.athleteUid ? (
+                  {coachPermissions.manageCourses && (
                     <button
                       type="button"
                       onClick={() => setCustomCourseTarget(link)}
@@ -1063,11 +1272,13 @@ export const CoachDashboardView: React.FC = () => {
                       <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
                       {t.apex.coachCustomCourseBtn}
                     </button>
-                  ) : (
+                  )}
+
+                  {!link.athleteUid && coachPermissions.manageQr && (
                     <button
                       type="button"
                       onClick={() => setQrLink(link)}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Share2 className="w-3.5 h-3.5" />
                       {t.apex.coachInviteQrLinkBtn}
@@ -1104,8 +1315,9 @@ export const CoachDashboardView: React.FC = () => {
           })}
         </div>
       )}
-        </>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Permanent Printable Master Coach QR Modal */}
       {masterQrOpen && (
@@ -1114,7 +1326,7 @@ export const CoachDashboardView: React.FC = () => {
           onClick={() => setMasterQrOpen(false)}
         >
           <div
-            className="w-full max-w-md max-h-[92vh] overflow-y-auto bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 space-y-5 text-center"
+            className="w-full max-w-md max-h-[92vh] overflow-y-auto bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-5 text-center"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between text-start gap-3">
@@ -1125,7 +1337,7 @@ export const CoachDashboardView: React.FC = () => {
                 <p className="text-xs text-neutral-500 mt-0.5">
                   {language === 'ar'
                     ? 'اطبعه مرة واحدة وعلّقه في القاعة — أي لاعب يمسحه من داخل التطبيق يتسجل عندك مباشرة.'
-                    : 'Print once and post in your gym — any athlete scanning it inside APEX joins your roster directly.'}
+                    : 'Print once and post in your gym — any athlete scanning it inside FORM joins your roster directly.'}
                 </p>
               </div>
               <button
@@ -1146,7 +1358,7 @@ export const CoachDashboardView: React.FC = () => {
                     value={masterGymNameDraft}
                     onChange={(e) => setMasterGymNameDraft(e.target.value)}
                     placeholder={language === 'ar' ? 'اسم القاعة الرياضية' : 'Gym Name'}
-                    className="flex-1 min-h-[38px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                    className="flex-1 min-h-[38px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                   />
                   <button
                     type="button"
@@ -1161,7 +1373,7 @@ export const CoachDashboardView: React.FC = () => {
                 {masterQrDataUrl && (
                   <div className="bg-white p-4 rounded-2xl border-2 border-emerald-500/40 inline-block mx-auto space-y-2">
                     <p className="text-xs font-bold text-neutral-900">
-                      {coachProfileCode.gymName || (language === 'ar' ? 'القاعة الرياضية' : 'APEX Gym')}
+                      {coachProfileCode.gymName || (language === 'ar' ? 'القاعة الرياضية' : 'FORM Gym')}
                     </p>
                     <img
                       src={masterQrDataUrl}
@@ -1178,7 +1390,7 @@ export const CoachDashboardView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => copyCode(coachProfileCode.coachCode)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xl font-bold tracking-wider cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xl font-bold tracking-wider cursor-pointer"
                   >
                     <span>{coachProfileCode.coachCode}</span>
                     <Copy className="w-4 h-4 text-emerald-500" />
@@ -1203,7 +1415,7 @@ export const CoachDashboardView: React.FC = () => {
                   {masterQrDataUrl && (
                     <a
                       href={masterQrDataUrl}
-                      download={`APEX-Coach-QR-${coachProfileCode.coachCode}.png`}
+                      download={`FORM-Coach-QR-${coachProfileCode.coachCode}.png`}
                       className="min-h-[44px] px-4 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                     >
                       <Printer className="w-4 h-4 text-emerald-500" />
@@ -1235,97 +1447,17 @@ export const CoachDashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Add Athlete / Invite Code Modal */}
-      {inviteOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold">{t.apex.addAthleteBtn}</h3>
-              <button
-                type="button"
-                onClick={() => setInviteOpen(false)}
-                className="p-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
-                aria-label={t.common.close}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateInvite} className="space-y-3">
-              <input
-                type="text"
-                value={newAthName}
-                onChange={(e) => setNewAthName(e.target.value)}
-                placeholder={
-                  language === 'ar'
-                    ? 'اسم اللاعب (أو اتركه فارغاً لدعوة سريعة)'
-                    : 'Athlete Name (optional for quick QR)'
-                }
-                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <select
-                  value={newAthLevel}
-                  onChange={(e) => setNewAthLevel(e.target.value as DifficultyLevel)}
-                  className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
-                >
-                  {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map((l) => (
-                    <option key={l} value={l}>
-                      {tLabel(DIFFICULTY_LABELS[l], language)}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  max={14}
-                  value={newAthWeeklyTarget}
-                  onChange={(e) => setNewAthWeeklyTarget(Number(e.target.value) || 4)}
-                  className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
-                  title={t.profile.weeklyFreq}
-                />
-              </div>
-              {coachGroups.length > 0 && (
-                <select
-                  value={newAthGroupId}
-                  onChange={(e) => setNewAthGroupId(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
-                >
-                  <option value="">{language === 'ar' ? 'بدون مجموعة' : 'No squad'}</option>
-                  {coachGroups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <input
-                type="text"
-                value={newAthGoal}
-                onChange={(e) => setNewAthGoal(e.target.value)}
-                placeholder={language === 'ar' ? 'ملخص الهدف التدريبي' : 'Goal summary'}
-                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
-              />
-              <textarea
-                rows={2}
-                value={newAthNotes}
-                onChange={(e) => setNewAthNotes(e.target.value)}
-                placeholder={t.apex.privateCoachNotes}
-                className="w-full px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
-              />
-              <button
-                type="submit"
-                disabled={creatingInvite}
-                className="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-              >
-                {creatingInvite
-                  ? t.common.loading
-                  : language === 'ar'
-                    ? 'إنشاء الباركود ورابط الدعوة'
-                    : 'Generate QR Barcode & Link'}
-              </button>
-            </form>
-          </div>
-        </div>
+      {/* Unified Player Registration & Legacy Migration Modal */}
+      {migrationModalTab && (
+        <PlayerOnboardingMigrationModal
+          initialTab={migrationModalTab}
+          onClose={() => setMigrationModalTab(null)}
+          onShowQr={(link) => {
+            if (coachPermissions.manageQr) {
+              setQrLink(link);
+            }
+          }}
+        />
       )}
 
       {/* Share & QR Invite Modal */}
@@ -1335,7 +1467,7 @@ export const CoachDashboardView: React.FC = () => {
           onClick={() => setQrLink(null)}
         >
           <div
-            className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 space-y-5 text-center"
+            className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-5 text-center"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between text-start">
@@ -1367,7 +1499,7 @@ export const CoachDashboardView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => copyCode(qrLink.inviteCode)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xl font-bold tracking-wider cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xl font-bold tracking-wider cursor-pointer"
               >
                 <span>{qrLink.inviteCode}</span>
                 <Copy className="w-4 h-4 text-emerald-500" />
@@ -1400,7 +1532,7 @@ export const CoachDashboardView: React.FC = () => {
       {/* New Group Modal */}
       {groupOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold">{t.apex.createGroupBtn}</h3>
               <button
@@ -1422,14 +1554,14 @@ export const CoachDashboardView: React.FC = () => {
                     ? 'اسم المجموعة (مثال: فريق القوة)'
                     : 'Squad Name (e.g., Hypertrophy Squad)'
                 }
-                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
               />
               <textarea
                 rows={2}
                 value={grpDesc}
                 onChange={(e) => setGrpDesc(e.target.value)}
                 placeholder={t.common.notes}
-                className="w-full px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="w-full px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
               />
               <button
                 type="submit"
@@ -1445,7 +1577,7 @@ export const CoachDashboardView: React.FC = () => {
       {/* Broadcast Announcement Modal */}
       {announceOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold">{t.apex.sendAnnouncement}</h3>
               <button
@@ -1460,7 +1592,7 @@ export const CoachDashboardView: React.FC = () => {
               <select
                 value={annGroupId}
                 onChange={(e) => setAnnGroupId(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
               >
                 <option value="all">
                   {language === 'ar' ? 'جميع اللاعبين النشطين' : 'All Active Athletes'}
@@ -1481,7 +1613,7 @@ export const CoachDashboardView: React.FC = () => {
                     ? 'اكتب التوجيه أو التعميم للاعبين...'
                     : 'Write your team announcement...'
                 }
-                className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
               />
               <button
                 type="submit"
@@ -1508,8 +1640,16 @@ export const CoachDashboardView: React.FC = () => {
           }
           coachGroups={coachGroups}
           onClose={() => setInspectLink(null)}
-          onOpenCustomCourse={(targetLink) => setCustomCourseTarget(targetLink)}
-          onOpenQr={(targetLink) => setQrLink(targetLink)}
+          onOpenCustomCourse={(targetLink) => {
+            if (coachPermissions.manageCourses) {
+              setCustomCourseTarget(targetLink);
+            }
+          }}
+          onOpenQr={(targetLink) => {
+            if (coachPermissions.manageQr) {
+              setQrLink(targetLink);
+            }
+          }}
           onUpdateLinkLocal={(updated) => setInspectLink(updated)}
           onRemoveLinkLocal={() => setInspectLink(null)}
           onUpdateBundleLocal={(uid, nextBundle) =>
@@ -1519,7 +1659,7 @@ export const CoachDashboardView: React.FC = () => {
       )}
 
       {/* Per-Athlete Custom Course Builder Modal */}
-      {customCourseTarget && (
+      {coachPermissions.manageCourses && customCourseTarget && (
         <CustomCourseModal
           link={customCourseTarget}
           onClose={() => setCustomCourseTarget(null)}

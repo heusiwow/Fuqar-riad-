@@ -23,13 +23,17 @@ import {
   CoachGroup,
   CoachingLink,
   CoachMessage,
+  CoachPermissions,
   CoachProfileCode,
   CoachSubscriptionTier,
+  CoachTeamMember,
   Exercise,
   ExerciseFlag,
   ExerciseNote,
   GymOrganization,
+  GymStore,
   GymSubscriptionRecord,
+  GymSupplementItem,
   Language,
   ManualMacroLog,
   NotificationSettings,
@@ -37,6 +41,7 @@ import {
   PerformanceGoal,
   PersonalRecord,
   ProgramStatus,
+  SupplementCategory,
   ThemeMode,
   TrainingProgram,
   UserProfile,
@@ -46,7 +51,8 @@ import {
   WorkoutSessionHistory,
   WorkoutTemplate,
 } from '../types/ironlog';
-import { evaluatePersonalRecord } from '../utils/calculations';
+import { DEFAULT_COACH_PERMISSIONS } from '../utils/coachPermissions';
+import { evaluatePersonalRecord, getLocalDateKey } from '../utils/calculations';
 import { formatArabicCount } from '../i18n/translations';
 import {
   isLocalDeviceModeEnabled,
@@ -262,6 +268,7 @@ export async function updateUserProfileSettings(
       | 'trainingGoal'
       | 'preferredSplit'
       | 'personalNotes'
+      | 'coachPermissions'
       | 'notificationSettings'
     >
   >
@@ -298,6 +305,18 @@ export async function updateUserProfileSettings(
     if (updates.trainingGoal !== undefined) payload.trainingGoal = updates.trainingGoal;
     if (updates.preferredSplit !== undefined) payload.preferredSplit = updates.preferredSplit;
     if (updates.personalNotes !== undefined) payload.personalNotes = clampString(updates.personalNotes, 1000);
+    if (updates.coachPermissions !== undefined) {
+      const cp = updates.coachPermissions;
+      payload.coachPermissions = {
+        mode: cp.mode === 'coach_only' || cp.mode === 'custom' ? cp.mode : 'coach_owner',
+        manageAthletes: Boolean(cp.manageAthletes),
+        manageCourses: Boolean(cp.manageCourses),
+        manageFinance: Boolean(cp.manageFinance),
+        manageTeam: Boolean(cp.manageTeam),
+        manageBroadcasts: Boolean(cp.manageBroadcasts),
+        manageQr: Boolean(cp.manageQr),
+      };
+    }
     if (updates.notificationSettings !== undefined) {
       payload.notificationSettings = {
         scheduledWorkout: Boolean(updates.notificationSettings.scheduledWorkout),
@@ -330,6 +349,9 @@ export async function updateUserProfileSettings(
       if (updates.trainingGoal !== undefined) localUpdates.trainingGoal = updates.trainingGoal;
       if (updates.preferredSplit !== undefined) localUpdates.preferredSplit = updates.preferredSplit;
       if (payload.personalNotes !== undefined) localUpdates.personalNotes = payload.personalNotes as string;
+      if (payload.coachPermissions !== undefined) {
+        localUpdates.coachPermissions = payload.coachPermissions as CoachPermissions;
+      }
       if (payload.notificationSettings !== undefined) {
         localUpdates.notificationSettings = payload.notificationSettings as UserProfile['notificationSettings'];
       }
@@ -588,7 +610,7 @@ export async function saveTrainingProgram(
         status: program.status,
         scheduledDays: sanitizedDays,
         completedSessions: program.completedSessions ?? 0,
-        startDate: clampString(program.startDate || new Date().toISOString().slice(0, 10), 40),
+        startDate: clampString(program.startDate || getLocalDateKey(), 40),
         ...(coachId ? { coachId } : {}),
         ...(program.isAiGenerated ? { isAiGenerated: true } : {}),
         ...(program.assignedByCoachId ? { assignedByCoachId: program.assignedByCoachId } : {}),
@@ -638,7 +660,7 @@ export async function saveTrainingProgram(
         status: program.status,
         scheduledDays: sanitizedDays,
         completedSessions: program.completedSessions ?? 0,
-        startDate: clampString(program.startDate || new Date().toISOString().slice(0, 10), 40),
+        startDate: clampString(program.startDate || getLocalDateKey(), 40),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -1529,6 +1551,7 @@ export async function createCoachingLinkInvite(
   coachName: string,
   athleteName: string,
   details?: {
+    athletePhone?: string;
     groupId?: string;
     goalSummary?: string;
     experienceLevel?: 'beginner' | 'intermediate' | 'advanced';
@@ -1544,6 +1567,7 @@ export async function createCoachingLinkInvite(
     coachName: clampString(coachName, 100) || 'Coach',
     athleteUid: '',
     athleteName: clampString(athleteName, 100) || 'Athlete',
+    athletePhone: clampString(details?.athletePhone, 30),
     inviteCode,
     groupId: details?.groupId ? clampString(details.groupId, 128) : '',
     status: 'pending',
@@ -1576,6 +1600,7 @@ export async function updateCoachingLink(
     Pick<
       CoachingLink,
       | 'athleteName'
+      | 'athletePhone'
       | 'groupId'
       | 'status'
       | 'goalSummary'
@@ -1590,6 +1615,7 @@ export async function updateCoachingLink(
 ): Promise<void> {
   const payload: Record<string, unknown> = {};
   if (updates.athleteName !== undefined) payload.athleteName = clampString(updates.athleteName, 100);
+  if (updates.athletePhone !== undefined) payload.athletePhone = clampString(updates.athletePhone, 30);
   if (updates.groupId !== undefined) payload.groupId = clampString(updates.groupId, 128);
   if (updates.status !== undefined) payload.status = updates.status;
   if (updates.goalSummary !== undefined) payload.goalSummary = clampString(updates.goalSummary, 300);
@@ -1737,6 +1763,9 @@ export async function claimCoachInviteCode(
     const coachCodes = localGetCollection<CoachProfileCode & Record<string, unknown>>('coachCodes');
     const matchedCoachCode = coachCodes.find((c) => c.coachCode === code && c.isActive !== false);
     if (matchedCoachCode) {
+      if (matchedCoachCode.coachId === athleteUid) {
+        throw new Error('Cannot link to your own invite code');
+      }
       const cleanName = clampString(athleteName, 100) || 'Athlete';
       const existingLinks = localGetCollection<CoachingLink & Record<string, unknown>>('coachingLinks');
       const existingForCoach = existingLinks.find(
@@ -1766,6 +1795,9 @@ export async function claimCoachInviteCode(
     const links = localGetCollection<CoachingLink & Record<string, unknown>>('coachingLinks');
     const match = links.find((l) => l.inviteCode === code || l.id === code);
     if (!match) throw new Error('Invite code not found');
+    if (match.coachId === athleteUid) {
+      throw new Error('Cannot link to your own invite code');
+    }
     if (match.status !== 'pending' || (match.athleteUid && match.athleteUid !== athleteUid)) {
       throw new Error('Invite code has already been used');
     }
@@ -1790,7 +1822,7 @@ export async function claimCoachInviteCode(
         throw new Error('Invite code has already been used');
       }
       if (coachDoc.coachId === athleteUid) {
-        // Still allow switching/testing or prevent self-linking? Allow if testing, or link cleanly:
+        throw new Error('Cannot link to your own invite code');
       }
       const cleanName = clampString(athleteName, 100) || 'Athlete';
       const safeCoachPart = coachDoc.coachId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36);
@@ -1862,6 +1894,9 @@ export async function claimCoachInviteCode(
     const snap = await getDoc(linkRef);
     if (!snap.exists()) throw new Error('Invite code not found');
     const data = snap.data() as CoachingLink;
+    if (data.coachId === athleteUid) {
+      throw new Error('Cannot link to your own invite code');
+    }
     if (data.status !== 'pending' || (data.athleteUid && data.athleteUid !== athleteUid)) {
       throw new Error('Invite code has already been used');
     }
@@ -1886,7 +1921,12 @@ export async function claimCoachInviteCode(
   } catch (error) {
     if (
       error instanceof Error &&
-      ['Invalid invite code', 'Invite code not found', 'Invite code has already been used'].includes(error.message)
+      [
+        'Invalid invite code',
+        'Invite code not found',
+        'Invite code has already been used',
+        'Cannot link to your own invite code',
+      ].includes(error.message)
     ) {
       throw error;
     }
@@ -2485,7 +2525,7 @@ export async function saveGymOrganization(
   if (isLocalDeviceUid(org.ownerUid)) {
     localUpsertCollectionItem('organizations', 'id', {
       ...org,
-      name: clampString(org.name, 120) || 'APEX Performance Club',
+      name: clampString(org.name, 120) || 'FORM Performance Club',
     } as unknown as Record<string, unknown>);
     return;
   }
@@ -2493,7 +2533,7 @@ export async function saveGymOrganization(
   try {
     if (isEdit) {
       await updateDoc(refDoc, {
-        name: clampString(org.name, 120) || 'APEX Performance Club',
+        name: clampString(org.name, 120) || 'FORM Performance Club',
         defaultLanguage: org.defaultLanguage,
         allowAthleteSelfProgram: Boolean(org.allowAthleteSelfProgram),
         requireCoachApprovalForYouth: Boolean(org.requireCoachApprovalForYouth),
@@ -2502,7 +2542,7 @@ export async function saveGymOrganization(
     } else {
       await setDoc(refDoc, {
         ...org,
-        name: clampString(org.name, 120) || 'APEX Performance Club',
+        name: clampString(org.name, 120) || 'FORM Performance Club',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -2621,7 +2661,7 @@ export async function ensureOrGetCoachCode(
 ): Promise<CoachProfileCode> {
   const cleanCoachName = clampString(coachName, 100) || (language === 'ar' ? 'الكابتن' : 'Coach');
   const defaultCurrency = FIXED_GYM_CURRENCY;
-  const defaultGymName = language === 'ar' ? 'القاعة الرياضية' : 'APEX Gym Hall';
+  const defaultGymName = language === 'ar' ? 'القاعة الرياضية' : 'FORM Gym Hall';
 
   if (isLocalDeviceUid(coachId)) {
     const existing = localGetCollection<CoachProfileCode & Record<string, unknown>>('coachCodes').find(
@@ -2880,7 +2920,7 @@ export async function sendSubscriptionExpiryAlert(
   sub: GymSubscriptionRecord
 ): Promise<void> {
   if (!sub.athleteUid) return;
-  const isExpired = sub.endDate < new Date().toISOString().slice(0, 10);
+  const isExpired = sub.endDate < getLocalDateKey();
   const titleAr = isExpired ? 'انتهى اشتراكك في القاعة الرياضية' : 'تنبيه قرب انتهاء اشتراك القاعة';
   const titleEn = isExpired ? 'Gym Membership Expired' : 'Gym Membership Expiring Soon';
   const msgAr = isExpired
@@ -2910,5 +2950,488 @@ export async function sendSubscriptionExpiryAlert(
     text: msgAr,
   });
 }
+
+// =========================================================================
+// Coach Internal Team & Staff Management (1 Supervisor + Coaches/Technicians)
+// =========================================================================
+export function subscribeCoachTeamMembers(
+  coachId: string,
+  cb: (members: CoachTeamMember[]) => void
+): Unsubscribe {
+  if (isLocalDeviceUid(coachId)) {
+    return localSubscribeCollection<CoachTeamMember>(
+      'coachTeamMembers',
+      (items) => {
+        const order = { supervisor: 0, coach: 1, technician: 2 };
+        items.sort((a, b) => (order[a.teamRole] ?? 3) - (order[b.teamRole] ?? 3));
+        cb(items);
+      },
+      (m) => m.coachId === coachId
+    );
+  }
+  const q = query(collection(db, 'coachTeamMembers'), where('coachId', '==', coachId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as CoachTeamMember);
+      const order = { supervisor: 0, coach: 1, technician: 2 };
+      items.sort((a, b) => (order[a.teamRole] ?? 3) - (order[b.teamRole] ?? 3));
+      cb(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'coachTeamMembers')
+  );
+}
+
+export async function saveCoachTeamMember(
+  coachId: string,
+  member: Omit<CoachTeamMember, 'coachId' | 'createdAt' | 'updatedAt'>,
+  isEdit: boolean,
+  existingMembers: CoachTeamMember[] = []
+): Promise<void> {
+  const cleanMember: Omit<CoachTeamMember, 'createdAt' | 'updatedAt'> = {
+    id: member.id,
+    coachId,
+    displayName: clampString(member.displayName, 100) || 'Staff Member',
+    teamRole: member.teamRole,
+    phone: clampString(member.phone, 30),
+    specialty: clampString(member.specialty, 120),
+    shiftLabel: clampString(member.shiftLabel, 80),
+    status: member.status === 'inactive' ? 'inactive' : 'active',
+    permissions:
+      member.teamRole === 'supervisor'
+        ? {
+            canRegisterAthletes: true,
+            canAssignCourses: true,
+            canViewFinance: true,
+            canManageTeam: true,
+          }
+        : {
+            canRegisterAthletes: Boolean(member.permissions.canRegisterAthletes),
+            canAssignCourses: Boolean(member.permissions.canAssignCourses),
+            canViewFinance: Boolean(member.permissions.canViewFinance),
+            canManageTeam: false,
+          },
+    notes: clampString(member.notes, 400),
+  };
+
+  // Enforce strict single-supervisor invariant: demote any other supervisor to 'coach'
+  const otherSupervisors =
+    cleanMember.teamRole === 'supervisor'
+      ? existingMembers.filter((m) => m.id !== cleanMember.id && m.teamRole === 'supervisor')
+      : [];
+
+  if (isLocalDeviceUid(coachId)) {
+    for (const prevSup of otherSupervisors) {
+      localPatchCollectionItem('coachTeamMembers', 'id', prevSup.id, {
+        teamRole: 'coach',
+        permissions: {
+          ...prevSup.permissions,
+          canManageTeam: false,
+        },
+      });
+    }
+    localUpsertCollectionItem('coachTeamMembers', 'id', cleanMember as unknown as Record<string, unknown>);
+    return;
+  }
+
+  const path = `coachTeamMembers/${cleanMember.id}`;
+  try {
+    const batch = writeBatch(db);
+    for (const prevSup of otherSupervisors) {
+      batch.update(doc(db, 'coachTeamMembers', prevSup.id), {
+        teamRole: 'coach',
+        permissions: {
+          canRegisterAthletes: Boolean(prevSup.permissions?.canRegisterAthletes),
+          canAssignCourses: Boolean(prevSup.permissions?.canAssignCourses),
+          canViewFinance: Boolean(prevSup.permissions?.canViewFinance),
+          canManageTeam: false,
+        },
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const refDoc = doc(db, 'coachTeamMembers', cleanMember.id);
+    if (isEdit) {
+      batch.update(refDoc, {
+        displayName: cleanMember.displayName,
+        teamRole: cleanMember.teamRole,
+        phone: cleanMember.phone ?? '',
+        specialty: cleanMember.specialty ?? '',
+        shiftLabel: cleanMember.shiftLabel ?? '',
+        status: cleanMember.status,
+        permissions: cleanMember.permissions,
+        notes: cleanMember.notes ?? '',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(refDoc, {
+        ...cleanMember,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, isEdit ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteCoachTeamMember(memberId: string): Promise<void> {
+  if (isLocalDeviceModeEnabled() || localGetCollection('coachTeamMembers').some((m) => m.id === memberId)) {
+    localDeleteCollectionItem('coachTeamMembers', 'id', memberId);
+    return;
+  }
+  try {
+    await deleteDoc(doc(db, 'coachTeamMembers', memberId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `coachTeamMembers/${memberId}`);
+  }
+}
+
+// =========================================================================
+// Legacy Player Migration & Unified Athlete Onboarding Helpers
+// =========================================================================
+export async function promoteSubscriptionMemberToRoster(
+  coachId: string,
+  coachName: string,
+  sub: GymSubscriptionRecord,
+  options?: {
+    groupId?: string;
+    experienceLevel?: 'beginner' | 'intermediate' | 'advanced';
+    weeklyTarget?: number;
+  }
+): Promise<CoachingLink> {
+  const link = await createCoachingLinkInvite(coachId, coachName, sub.memberName, {
+    athletePhone: sub.memberPhone || '',
+    groupId: options?.groupId || '',
+    experienceLevel: options?.experienceLevel ?? 'intermediate',
+    weeklyTarget: options?.weeklyTarget ?? 4,
+    goalSummary: sub.tierName ? `${sub.tierName}` : '',
+    privateNotes: sub.notes || '',
+  });
+
+  if (isLocalDeviceUid(coachId)) {
+    localPatchCollectionItem('gymSubscriptions', 'id', sub.id, {
+      linkId: link.id,
+      ...(sub.athleteUid ? {} : { athleteUid: '' }),
+    });
+  } else {
+    await updateDoc(doc(db, 'gymSubscriptions', sub.id), {
+      linkId: link.id,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  return link;
+}
+
+export async function linkSubscriptionToAthleteLink(
+  coachId: string,
+  sub: GymSubscriptionRecord,
+  link: CoachingLink
+): Promise<void> {
+  const patch = {
+    linkId: link.id,
+    athleteUid: link.athleteUid || '',
+    memberPhone: sub.memberPhone || link.athletePhone || '',
+  };
+  if (isLocalDeviceUid(coachId)) {
+    localPatchCollectionItem('gymSubscriptions', 'id', sub.id, patch);
+    return;
+  }
+  await updateDoc(doc(db, 'gymSubscriptions', sub.id), {
+    ...patch,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export interface LegacyMemberImportRow {
+  memberName: string;
+  memberPhone?: string;
+  tierId?: string;
+  tierName: string;
+  tierPrice: number;
+  amountPaid: number;
+  paymentStatus: 'paid' | 'partial' | 'unpaid';
+  startDate: string;
+  endDate: string;
+  notes?: string;
+  groupId?: string;
+  createRosterLink: boolean;
+}
+
+export async function bulkImportLegacyPlayers(
+  coachId: string,
+  coachName: string,
+  rows: LegacyMemberImportRow[]
+): Promise<{ importedSubs: number; createdLinks: number }> {
+  let importedSubs = 0;
+  let createdLinks = 0;
+
+  for (const row of rows) {
+    const cleanName = clampString(row.memberName, 100);
+    if (!cleanName) continue;
+    let createdLinkId = '';
+    if (row.createRosterLink) {
+      const link = await createCoachingLinkInvite(coachId, coachName, cleanName, {
+        athletePhone: row.memberPhone,
+        groupId: row.groupId,
+        goalSummary: row.tierName,
+        privateNotes: row.notes,
+      });
+      createdLinkId = link.id;
+      createdLinks++;
+    }
+
+    const todayStr = getLocalDateKey();
+    const subStatus: GymSubscriptionRecord['status'] = row.endDate < todayStr ? 'expired' : 'active';
+
+    await saveGymSubscription(
+      coachId,
+      {
+        id: generateSafeId('sub'),
+        athleteUid: '',
+        linkId: createdLinkId,
+        memberName: cleanName,
+        memberPhone: clampString(row.memberPhone, 30),
+        tierId: clampString(row.tierId, 128) || 'legacy_import',
+        tierName: clampString(row.tierName, 100) || 'Legacy Membership',
+        tierPrice: Math.max(0, Number(row.tierPrice) || 0),
+        amountPaid: Math.max(0, Number(row.amountPaid) || 0),
+        currency: FIXED_GYM_CURRENCY,
+        paymentStatus: row.paymentStatus,
+        startDate: row.startDate.slice(0, 10),
+        endDate: row.endDate.slice(0, 10),
+        status: subStatus,
+        notes: clampString(row.notes, 500),
+      },
+      false
+    );
+    importedSubs++;
+  }
+
+  return { importedSubs, createdLinks };
+}
+
+export function getDefaultCoachPermissionsForEnsure(): CoachPermissions {
+  return { ...DEFAULT_COACH_PERMISSIONS };
+}
+
+// =========================================================================
+// Per-Gym Supplement Store ("المكملات المتاحة")
+// =========================================================================
+const VALID_SUPPLEMENT_CATEGORIES: SupplementCategory[] = [
+  'protein',
+  'creatine',
+  'amino_acids',
+  'pre_workout',
+  'vitamins',
+  'weight_gainers',
+  'accessories',
+  'other',
+];
+
+function sanitizeSupplementItem(raw: Partial<GymSupplementItem>): GymSupplementItem {
+  const category = VALID_SUPPLEMENT_CATEGORIES.includes(raw.category as SupplementCategory)
+    ? (raw.category as SupplementCategory)
+    : 'other';
+  const barcode = clampString(raw.barcode, 64) || generateSafeId('BC');
+  const priceNum =
+    raw.price !== undefined && raw.price !== null && !Number.isNaN(Number(raw.price)) && Number(raw.price) >= 0
+      ? Math.min(100000000, Math.round(Number(raw.price)))
+      : undefined;
+
+  return {
+    id: clampString(raw.id, 128) || generateSafeId('sup'),
+    barcode,
+    name: clampString(raw.name, 120) || 'Supplement',
+    category,
+    brand: clampString(raw.brand, 80),
+    sizeLabel: clampString(raw.sizeLabel, 60),
+    ...(priceNum !== undefined ? { price: priceNum } : {}),
+    quantity: Math.max(0, Math.min(100000, Math.round(Number(raw.quantity) || 0))),
+    notes: clampString(raw.notes, 300),
+    updatedAtIso: clampString(raw.updatedAtIso, 40) || new Date().toISOString(),
+  };
+}
+
+export function subscribeGymStore(
+  coachId: string,
+  cb: (store: GymStore | null) => void
+): Unsubscribe {
+  if (!coachId) {
+    cb(null);
+    return () => {};
+  }
+
+  if (isLocalDeviceUid(coachId) || isLocalDeviceModeEnabled()) {
+    return localSubscribeCollection<GymStore>(
+      'gymStores',
+      (stores) => cb(stores[0] ?? null),
+      (s) => s.coachId === coachId
+    );
+  }
+
+  const path = `gymStores/${coachId}`;
+  return onSnapshot(
+    doc(db, 'gymStores', coachId),
+    (snap) => {
+      if (!snap.exists()) {
+        cb(null);
+        return;
+      }
+      cb(snap.data() as GymStore);
+    },
+    (err) => handleFirestoreError(err, OperationType.GET, path)
+  );
+}
+
+export async function saveGymStoreItems(
+  coachId: string,
+  items: GymSupplementItem[],
+  meta?: { gymName?: string; coachName?: string; currency?: string },
+  hasExistingDoc = false
+): Promise<void> {
+  const sanitizedItems = items.slice(0, 200).map((item) => sanitizeSupplementItem(item));
+  const cleanMeta = {
+    gymName: clampString(meta?.gymName, 120),
+    coachName: clampString(meta?.coachName, 100),
+    currency: clampString(meta?.currency, 16) || FIXED_GYM_CURRENCY,
+  };
+
+  if (isLocalDeviceUid(coachId) || isLocalDeviceModeEnabled()) {
+    localUpsertCollectionItem('gymStores', 'coachId', {
+      coachId,
+      gymName: cleanMeta.gymName,
+      coachName: cleanMeta.coachName,
+      currency: cleanMeta.currency,
+      items: sanitizedItems,
+    } as unknown as Record<string, unknown>);
+    return;
+  }
+
+  const refDoc = doc(db, 'gymStores', coachId);
+  const path = `gymStores/${coachId}`;
+  try {
+    if (hasExistingDoc) {
+      await commitWithOfflineSupport(
+        updateDoc(refDoc, {
+          gymName: cleanMeta.gymName,
+          coachName: cleanMeta.coachName,
+          currency: cleanMeta.currency,
+          items: sanitizedItems,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    } else {
+      const existingSnap = await getDoc(refDoc);
+      if (existingSnap.exists()) {
+        await commitWithOfflineSupport(
+          updateDoc(refDoc, {
+            gymName: cleanMeta.gymName,
+            coachName: cleanMeta.coachName,
+            currency: cleanMeta.currency,
+            items: sanitizedItems,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } else {
+        await commitWithOfflineSupport(
+          setDoc(refDoc, {
+            coachId,
+            gymName: cleanMeta.gymName,
+            coachName: cleanMeta.coachName,
+            currency: cleanMeta.currency,
+            items: sanitizedItems,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function upsertGymSupplementItem(
+  coachId: string,
+  item: Omit<GymSupplementItem, 'id' | 'updatedAtIso'> & { id?: string },
+  existingStore: GymStore | null,
+  meta?: { gymName?: string; coachName?: string; currency?: string }
+): Promise<void> {
+  const currentItems = existingStore?.items ?? [];
+  const nextItem = sanitizeSupplementItem({
+    ...item,
+    id: item.id || generateSafeId('sup'),
+    updatedAtIso: new Date().toISOString(),
+  });
+  const existsIdx = currentItems.findIndex((i) => i.id === nextItem.id);
+  const updatedItems =
+    existsIdx >= 0
+      ? currentItems.map((i, idx) => (idx === existsIdx ? nextItem : i))
+      : [nextItem, ...currentItems];
+
+  await saveGymStoreItems(
+    coachId,
+    updatedItems,
+    {
+      gymName: meta?.gymName ?? existingStore?.gymName,
+      coachName: meta?.coachName ?? existingStore?.coachName,
+      currency: meta?.currency ?? existingStore?.currency,
+    },
+    Boolean(existingStore)
+  );
+}
+
+export async function adjustGymSupplementQuantity(
+  coachId: string,
+  itemId: string,
+  delta: number,
+  existingStore: GymStore | null,
+  meta?: { gymName?: string; coachName?: string; currency?: string }
+): Promise<void> {
+  if (!existingStore) return;
+  const updatedItems = existingStore.items.map((item) =>
+    item.id === itemId
+      ? {
+          ...item,
+          quantity: Math.max(0, Math.min(100000, Math.round((item.quantity || 0) + delta))),
+          updatedAtIso: new Date().toISOString(),
+        }
+      : item
+  );
+  await saveGymStoreItems(
+    coachId,
+    updatedItems,
+    {
+      gymName: meta?.gymName ?? existingStore.gymName,
+      coachName: meta?.coachName ?? existingStore.coachName,
+      currency: meta?.currency ?? existingStore.currency,
+    },
+    true
+  );
+}
+
+export async function deleteGymSupplementItem(
+  coachId: string,
+  itemId: string,
+  existingStore: GymStore | null,
+  meta?: { gymName?: string; coachName?: string; currency?: string }
+): Promise<void> {
+  if (!existingStore) return;
+  const updatedItems = existingStore.items.filter((item) => item.id !== itemId);
+  await saveGymStoreItems(
+    coachId,
+    updatedItems,
+    {
+      gymName: meta?.gymName ?? existingStore.gymName,
+      coachName: meta?.coachName ?? existingStore.coachName,
+      currency: meta?.currency ?? existingStore.currency,
+    },
+    true
+  );
+}
+
+
 
 

@@ -38,6 +38,7 @@ import {
   TrainingGoal,
   TrainingPhilosophy,
 } from '../../types/ironlog';
+import { getLocalDateKey } from '../../utils/calculations';
 
 type PhilTab = 'modern' | 'old_school' | 'compare' | 'hybrid';
 
@@ -116,7 +117,7 @@ export const PhilosophiesView: React.FC = () => {
 
       const originNote = isAr
         ? `مبني بواسطة منشئ الأنظمة (${philosophy === 'hybrid' ? 'هجين' : philosophy === 'old_school' ? 'المدرسة الكلاسيكية' : 'علمي حديث'}) — ${formatArabicCount(daysPerWeek, 'يوم', 'يومان', 'أيام', 'يوماً')} أسبوعياً`
-        : `Generated via APEX ${philosophy.replace('_', ' ')} system builder (${daysPerWeek} days/wk)`;
+        : `Generated via FORM ${philosophy.replace('_', ' ')} system builder (${daysPerWeek} days/wk)`;
 
       await saveTrainingProgram(
         firebaseUser.uid,
@@ -137,7 +138,7 @@ export const PhilosophiesView: React.FC = () => {
           progressionApproach: generated.progressionApproach,
           deloadGuidance: generated.deloadGuidance,
           completedSessions: 0,
-          startDate: new Date().toISOString().slice(0, 10),
+          startDate: getLocalDateKey(),
         },
         false,
         profile?.coachId
@@ -182,7 +183,7 @@ export const PhilosophiesView: React.FC = () => {
       </div>
 
       {/* 4-Section Navigation Tabs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 bg-neutral-100 dark:bg-[#121417] p-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 bg-neutral-100 dark:bg-[#17171A] p-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
         {(
           [
             { id: 'modern', label: t.apex.philModernTab, icon: FlaskConical },
@@ -199,7 +200,7 @@ export const PhilosophiesView: React.FC = () => {
               onClick={() => setTab(item.id)}
               className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                 active
-                  ? 'bg-white dark:bg-[#1A1D22] text-emerald-600 dark:text-emerald-400 border border-neutral-200 dark:border-neutral-700'
+                  ? 'bg-white dark:bg-[#202024] text-emerald-600 dark:text-emerald-400 border border-neutral-200 dark:border-neutral-700'
                   : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
               }`}
             >
@@ -213,7 +214,7 @@ export const PhilosophiesView: React.FC = () => {
       {/* TAB 1: MODERN SCIENTIFIC TRAINING */}
       {tab === 'modern' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:p-5 flex items-start gap-3">
             <FlaskConical className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
             <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
               {isAr
@@ -226,7 +227,7 @@ export const PhilosophiesView: React.FC = () => {
             {MODERN_SCIENCE_PRINCIPLES.map((p) => (
               <div
                 key={p.id}
-                className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3"
+                className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="text-base font-semibold">
@@ -256,7 +257,7 @@ export const PhilosophiesView: React.FC = () => {
                       {isAr ? p.uncertaintyOrLimitsAr : p.uncertaintyOrLimitsEn}
                     </p>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80">
+                  <div className="p-2.5 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80">
                     <p className="font-semibold text-neutral-900 dark:text-neutral-100 mb-0.5">
                       {t.apex.practicalApp}
                     </p>
@@ -274,11 +275,11 @@ export const PhilosophiesView: React.FC = () => {
       {/* TAB 2: OLD SCHOOL BODYBUILDING & STRENGTH PHILOSOPHY */}
       {tab === 'old_school' && (
         <div className="space-y-6">
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:p-5 flex items-start gap-3">
             <ShieldAlert className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
             <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
               {isAr
-                ? 'تحترم المدرسة الكلاسيكية التمارين الحرة الأساسية، والانضباط وتدوين السجلات عبر السنوات، والاتصال الذهني العضلي. لا تروّج APEX لرفع الأوزان بأداء عشوائي أو التمرين مع الألم الحاد.'
+                ? 'تحترم المدرسة الكلاسيكية التمارين الحرة الأساسية، والانضباط وتدوين السجلات عبر السنوات، والاتصال الذهني العضلي. لا تروّج FORM لرفع الأوزان بأداء عشوائي أو التمرين مع الألم الحاد.'
                 : 'Classic bodybuilding and strength culture prized foundational compound lifts, relentless logbook tracking, controlled reps, and balanced physiques—presented here with safety boundaries and modern evidence context.'}
             </p>
           </div>
@@ -287,7 +288,7 @@ export const PhilosophiesView: React.FC = () => {
             {OLD_SCHOOL_PRINCIPLES.map((item) => (
               <div
                 key={item.id}
-                className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3"
+                className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3"
               >
                 <h2 className="text-base font-semibold">{isAr ? item.titleAr : item.titleEn}</h2>
                 <div className="space-y-2.5 text-xs leading-relaxed">
@@ -338,7 +339,7 @@ export const PhilosophiesView: React.FC = () => {
               {HISTORICAL_APPROACHES.map((era) => (
                 <div
                   key={era.id}
-                  className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-2.5"
+                  className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-2.5"
                 >
                   <h3 className="text-sm font-bold">{isAr ? era.eraOrApproachAr : era.eraOrApproachEn}</h3>
                   <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
@@ -363,7 +364,7 @@ export const PhilosophiesView: React.FC = () => {
       {/* TAB 3: COMPARE BOTH SCHOOLS */}
       {tab === 'compare' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 sm:p-5">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:p-5">
             <p className="text-xs sm:text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
               {isAr
                 ? 'المدرستان ليستا عدوتين؛ فالبرنامج الذكي يجمع بين بساطة المدرسة الكلاسيكية وانضباطها في التمارين المركبة والالتزام، مع الضبط العلمي الحديث للحجم التدريبي والاستشفاء ومؤشرات RIR.'
@@ -371,11 +372,11 @@ export const PhilosophiesView: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-hidden">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-start border-collapse">
                 <thead>
-                  <tr className="bg-neutral-50 dark:bg-[#090A0B] border-b border-neutral-200 dark:border-neutral-800 text-neutral-500">
+                  <tr className="bg-neutral-50 dark:bg-[#0F0F11] border-b border-neutral-200 dark:border-neutral-800 text-neutral-500">
                     <th className="p-3.5 font-semibold min-w-[140px]">{isAr ? 'المحور' : 'Dimension'}</th>
                     <th className="p-3.5 font-semibold min-w-[210px] text-emerald-600 dark:text-emerald-400">
                       {t.apex.philModern}
@@ -416,7 +417,7 @@ export const PhilosophiesView: React.FC = () => {
       {tab === 'hybrid' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Configuration Form */}
-          <div className="lg:col-span-5 bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="lg:col-span-5 bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div>
               <h2 className="text-base font-semibold flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-emerald-500" />
@@ -442,7 +443,7 @@ export const PhilosophiesView: React.FC = () => {
                     className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                       philosophy === item.id
                         ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300'
+                        : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300'
                     }`}
                   >
                     {item.label}
@@ -457,7 +458,7 @@ export const PhilosophiesView: React.FC = () => {
                 <select
                   value={goal}
                   onChange={(e) => setGoal(e.target.value as TrainingGoal)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                 >
                   {Object.entries(GOAL_LABELS).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -471,7 +472,7 @@ export const PhilosophiesView: React.FC = () => {
                 <select
                   value={level}
                   onChange={(e) => setLevel(e.target.value as DifficultyLevel)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                 >
                   <option value="beginner">{isAr ? 'مبتدئ' : 'Beginner'}</option>
                   <option value="intermediate">{isAr ? 'متوسط' : 'Intermediate'}</option>
@@ -486,7 +487,7 @@ export const PhilosophiesView: React.FC = () => {
                 <select
                   value={daysPerWeek}
                   onChange={(e) => setDaysPerWeek(Number(e.target.value))}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs tabular-nums"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs tabular-nums"
                 >
                   {[2, 3, 4, 5, 6].map((d) => (
                     <option key={d} value={d}>
@@ -500,7 +501,7 @@ export const PhilosophiesView: React.FC = () => {
                 <select
                   value={equipMode}
                   onChange={(e) => setEquipMode(e.target.value as 'full_gym' | 'limited')}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                 >
                   <option value="full_gym">{t.apex.fullGym}</option>
                   <option value="limited">{t.apex.limitedEquipment}</option>
@@ -508,7 +509,7 @@ export const PhilosophiesView: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80 space-y-2">
+            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80 space-y-2">
               <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{t.apex.whyThisSystem}</p>
               <ul className="space-y-1.5 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
                 {generated.rationalePoints.map((pt, i) => (
@@ -531,7 +532,7 @@ export const PhilosophiesView: React.FC = () => {
           </div>
 
           {/* Live Program Preview */}
-          <div className="lg:col-span-7 bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="lg:col-span-7 bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-200 dark:border-neutral-800">
               <div>
                 <h3 className="text-lg font-bold">{generated.programName}</h3>
@@ -551,15 +552,15 @@ export const PhilosophiesView: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80">
+              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80">
                 <p className="font-semibold text-neutral-500 mb-1">{t.apex.intensityGuidance}</p>
                 <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed">{generated.intensityGuidance}</p>
               </div>
-              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80">
+              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80">
                 <p className="font-semibold text-neutral-500 mb-1">{t.apex.progressionMethod}</p>
                 <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed">{generated.progressionApproach}</p>
               </div>
-              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80">
+              <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80">
                 <p className="font-semibold text-neutral-500 mb-1">{t.apex.deloadGuidance}</p>
                 <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed">{generated.deloadGuidance}</p>
               </div>
@@ -571,7 +572,7 @@ export const PhilosophiesView: React.FC = () => {
                 return (
                   <div
                     key={w.dayIndex}
-                    className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80 space-y-2.5"
+                    className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>

@@ -25,11 +25,13 @@ import {
   filterSessionsByPeriod,
   formatWeight,
   getExerciseHistoryPoints,
+  parseDisplayDate,
   toDisplayWeight,
   toStorageKg,
 } from '../../utils/calculations';
 import { SimpleBarChart, TrendLineChart } from '../common/Charts';
 import { MuscleDiagram } from '../common/MuscleDiagram';
+import { sanitizeNumericText } from '../../utils/numbers';
 
 type PeriodKey = '7d' | '30d' | '90d' | '1y' | 'all' | 'custom';
 
@@ -292,7 +294,7 @@ export const AnalyticsView: React.FC = () => {
           <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">{t.analytics.subtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 shrink-0">
           {periods.map((p) => (
             <button
               key={p.id}
@@ -310,14 +312,14 @@ export const AnalyticsView: React.FC = () => {
       </div>
 
       {period === 'custom' && (
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="flex items-center gap-2">
             <span className="text-xs text-neutral-500 shrink-0">{t.history.filterFrom}</span>
             <input
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="flex-1 min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
+              className="flex-1 min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
             />
           </div>
           <div className="flex items-center gap-2">
@@ -326,14 +328,14 @@ export const AnalyticsView: React.FC = () => {
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="flex-1 min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
+              className="flex-1 min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
             />
           </div>
         </div>
       )}
 
       {/* Performance Goals & Targets */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold flex items-center gap-2">
             <Target className="w-4 h-4 text-emerald-500" />
@@ -352,7 +354,7 @@ export const AnalyticsView: React.FC = () => {
         {goalFormOpen && (
           <form
             onSubmit={handleCreateGoal}
-            className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+            className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
           >
             <div className="lg:col-span-2">
               <label className="block text-[11px] text-neutral-500 mb-1">
@@ -364,7 +366,7 @@ export const AnalyticsView: React.FC = () => {
                 value={goalTitle}
                 onChange={(e) => setGoalTitle(e.target.value)}
                 placeholder={language === 'ar' ? 'مثال: ضغط الصدر بالبار 100 كجم' : 'e.g., 100 kg Bench Press'}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
               />
             </div>
             <div>
@@ -372,7 +374,7 @@ export const AnalyticsView: React.FC = () => {
               <select
                 value={goalExId}
                 onChange={(e) => setGoalExId(e.target.value)}
-                className="w-full min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="w-full min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
               >
                 {allExercises.map((ex) => (
                   <option key={ex.id} value={ex.id}>
@@ -389,7 +391,7 @@ export const AnalyticsView: React.FC = () => {
                 <select
                   value={goalType}
                   onChange={(e) => setGoalType(e.target.value as PerformanceGoal['targetType'])}
-                  className="min-h-[40px] px-2 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 text-[11px]"
+                  className="min-h-[40px] px-2 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-[11px]"
                 >
                   <option value="weight">{unitText}</option>
                   <option value="reps">{t.common.reps}</option>
@@ -397,20 +399,21 @@ export const AnalyticsView: React.FC = () => {
                 </select>
                 {goalType === 'reps' ? (
                   <input
-                    type="number"
-                    min={1}
+                    type="text"
+                    inputMode="numeric"
+                    dir="ltr"
                     value={goalTargetReps}
-                    onChange={(e) => setGoalTargetReps(e.target.value)}
-                    className="w-full min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                    onChange={(e) => setGoalTargetReps(sanitizeNumericText(e.target.value, false))}
+                    className="w-full min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
                   />
                 ) : (
                   <input
-                    type="number"
-                    min={1}
-                    step="0.5"
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
                     value={goalTargetWeight}
-                    onChange={(e) => setGoalTargetWeight(e.target.value)}
-                    className="w-full min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                    onChange={(e) => setGoalTargetWeight(sanitizeNumericText(e.target.value, true))}
+                    className="w-full min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
                   />
                 )}
               </div>
@@ -420,7 +423,7 @@ export const AnalyticsView: React.FC = () => {
                 type="date"
                 value={goalDate}
                 onChange={(e) => setGoalDate(e.target.value)}
-                className="flex-1 min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 font-mono text-[11px]"
+                className="flex-1 min-h-[40px] px-2.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-[11px]"
               />
               <button
                 type="submit"
@@ -440,7 +443,7 @@ export const AnalyticsView: React.FC = () => {
               return (
                 <div
                   key={g.id}
-                  className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-2"
+                  className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -491,7 +494,7 @@ export const AnalyticsView: React.FC = () => {
       </section>
 
       {/* Strength Progression Chart */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">{t.analytics.strengthProgression}</h2>
@@ -502,7 +505,7 @@ export const AnalyticsView: React.FC = () => {
           <select
             value={selectedExId}
             onChange={(e) => setSelectedExId(e.target.value)}
-            className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-medium max-w-xs"
+            className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-medium max-w-xs"
           >
             {selectableExercises.map((ex) => (
               <option key={ex.id} value={ex.id}>
@@ -572,7 +575,7 @@ export const AnalyticsView: React.FC = () => {
 
       {/* Frequency & Consistency Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3">
+        <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3">
           <h2 className="text-base font-semibold">{t.analytics.weeklyFrequencyChart}</h2>
           <SimpleBarChart
             bars={weeklyFrequencyBars}
@@ -581,7 +584,7 @@ export const AnalyticsView: React.FC = () => {
           />
         </section>
 
-        <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3">
+        <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3">
           <h2 className="text-base font-semibold">{t.analytics.monthlyConsistency}</h2>
           <SimpleBarChart
             bars={monthlyConsistencyBars}
@@ -592,13 +595,13 @@ export const AnalyticsView: React.FC = () => {
       </div>
 
       {/* Muscle Group Sets Distribution */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <h2 className="text-base font-semibold">{t.analytics.muscleVolumeBreakdown}</h2>
         {muscleStats.every((m) => m.primarySets === 0) ? (
           <p className="text-sm text-neutral-500 py-10 text-center">{t.analytics.noAnalyticsData}</p>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
-            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800">
+            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
               <MuscleDiagram
                 primaryMuscles={heatmapMuscles.primary}
                 secondaryMuscles={heatmapMuscles.secondary}
@@ -632,7 +635,7 @@ export const AnalyticsView: React.FC = () => {
       </section>
 
       {/* Exercise Performance Comparison */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <h2 className="text-base font-semibold">{t.analytics.exerciseComparison}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -640,7 +643,7 @@ export const AnalyticsView: React.FC = () => {
             <select
               value={compareExA}
               onChange={(e) => setCompareExA(e.target.value)}
-              className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
+              className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
             >
               {allExercises.map((ex) => (
                 <option key={ex.id} value={ex.id}>
@@ -654,7 +657,7 @@ export const AnalyticsView: React.FC = () => {
             <select
               value={compareExB}
               onChange={(e) => setCompareExB(e.target.value)}
-              className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
+              className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-medium"
             >
               {allExercises.map((ex) => (
                 <option key={ex.id} value={ex.id}>
@@ -669,7 +672,7 @@ export const AnalyticsView: React.FC = () => {
           {[comparisonData.a, comparisonData.b].map((item, idx) => (
             <div
               key={idx}
-              className="p-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-2"
+              className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2"
             >
               <p className="text-sm font-semibold truncate">{item.name}</p>
               <div className="grid grid-cols-3 gap-2 text-xs font-mono tabular-nums pt-1">
@@ -692,7 +695,7 @@ export const AnalyticsView: React.FC = () => {
       </section>
 
       {/* Personal Records Directory */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-base font-semibold flex items-center gap-2">
             <Trophy className="w-4 h-4 text-emerald-500" />
@@ -726,7 +729,7 @@ export const AnalyticsView: React.FC = () => {
                     : undefined;
                   return (
                     <React.Fragment key={pr.exerciseId}>
-                      <tr className="hover:bg-neutral-50/70 dark:hover:bg-[#090A0B]/50">
+                      <tr className="hover:bg-neutral-50/70 dark:hover:bg-[#0F0F11]/50">
                         <td className="py-3 pe-4 font-sans font-medium">
                           <div>{language === 'ar' ? pr.exerciseNameAr : pr.exerciseNameEn}</div>
                           {linkedWorkoutName && pr.bestWeightSessionId && (
@@ -751,7 +754,7 @@ export const AnalyticsView: React.FC = () => {
                         </td>
                         <td className="py-3 px-3 text-end text-neutral-500">
                           {pr.bestWeightDate
-                            ? new Date(pr.bestWeightDate).toLocaleDateString(
+                            ? parseDisplayDate(pr.bestWeightDate).toLocaleDateString(
                                 language === 'ar' ? 'ar-EG' : 'en-US'
                               )
                             : '—'}
@@ -771,7 +774,7 @@ export const AnalyticsView: React.FC = () => {
                       </tr>
                       {isExpanded && (
                         <tr>
-                          <td colSpan={6} className="py-3 px-3 bg-neutral-50 dark:bg-[#090A0B]">
+                          <td colSpan={6} className="py-3 px-3 bg-neutral-50 dark:bg-[#0F0F11]">
                             {!pr.milestones || pr.milestones.length === 0 ? (
                               <p className="text-xs font-sans text-neutral-500 text-center py-2">
                                 {t.analytics.noMilestones}
@@ -789,7 +792,7 @@ export const AnalyticsView: React.FC = () => {
                                   return (
                                     <div
                                       key={idx}
-                                      className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800"
+                                      className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800"
                                     >
                                       <span className="font-sans text-neutral-600 dark:text-neutral-300">
                                         {label}:{' '}
@@ -801,7 +804,7 @@ export const AnalyticsView: React.FC = () => {
                                       </span>
                                       <div className="flex items-center gap-3">
                                         <span className="text-neutral-500">
-                                          {new Date(m.date).toLocaleDateString(
+                                          {parseDisplayDate(m.date).toLocaleDateString(
                                             language === 'ar' ? 'ar-EG' : 'en-US'
                                           )}
                                         </span>

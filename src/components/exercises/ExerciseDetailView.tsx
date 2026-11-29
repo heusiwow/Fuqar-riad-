@@ -170,7 +170,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
       </div>
 
       {/* Main Title & Metadata */}
-      <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 space-y-4">
+      <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 sm:p-6 space-y-4">
         <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{title}</h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400">{secondaryTitle}</p>
@@ -203,7 +203,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
       {/* Exercise Video + 2D Muscle Diagram + Execution Guide */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Video Demonstration & 2D Anatomical Map */}
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">
               {anatomyMode === 'video'
@@ -214,7 +214,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                     : '3-Step Visual Guide'
                 : t.exercises.muscleDiagram}
             </h2>
-            <div className="inline-flex rounded-xl border border-neutral-200 dark:border-neutral-800 p-0.5 bg-neutral-100 dark:bg-[#090A0B]">
+            <div className="inline-flex rounded-xl border border-neutral-200 dark:border-neutral-800 p-0.5 bg-neutral-100 dark:bg-[#0F0F11]">
               <button
                 type="button"
                 onClick={() => setAnatomyMode('video')}
@@ -354,7 +354,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
         {/* Execution Details */}
         <div className="lg:col-span-2 space-y-5">
           {/* Quick Simple Guide: Simple Explanation + 3 Tips + 3 Things to Avoid */}
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="space-y-2 pb-4 border-b border-neutral-200 dark:border-neutral-800">
               <h2 className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                 {language === 'ar' ? 'شرح التمرين وطريقة الأداء الدقيقة' : 'Detailed Exercise Explanation & Mechanics'}
@@ -367,7 +367,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                   {(language === 'ar' ? quickGuide.stepCaptionsAr : quickGuide.stepCaptionsEn).map((stepText, idx) => (
                     <div
                       key={idx}
-                      className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80 text-xs space-y-1"
+                      className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80 text-xs space-y-1"
                     >
                       <span className="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400 block">
                         0{idx + 1}
@@ -417,7 +417,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
           </div>
 
           {(breathing || safety) && (
-            <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5">
+            <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <h3 className="text-sm font-semibold flex items-center gap-2">
@@ -447,7 +447,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
             easierOptions.length > 0 ||
             harderOptions.length > 0 ||
             biomechanics.comparisons.length > 0) && (
-            <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-5">
+            <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-5">
               {biomechanics.variationsEn.length > 0 && (
                 <div className="space-y-1.5">
                   <h2 className="text-sm font-semibold">{t.apex.variations}</h2>
@@ -538,7 +538,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                     {biomechanics.comparisons.map((cmp) => (
                       <div
                         key={cmp.otherExerciseId}
-                        className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800/80 space-y-1 text-xs"
+                        className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800/80 space-y-1 text-xs"
                       >
                         <button
                           type="button"
@@ -563,7 +563,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
           )}
 
           {/* Personal Notes & Preferred Alternatives */}
-          <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <h2 className="text-base font-semibold flex items-center gap-2">
               <Bookmark className="w-4 h-4 text-emerald-500" />
               {t.exercises.personalNotesTitle}
@@ -577,7 +577,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                   rows={2}
                   value={personalInstructions}
                   onChange={(e) => setPersonalInstructions(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
                 />
               </div>
               <div>
@@ -588,7 +588,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
                 />
               </div>
               <div>
@@ -633,7 +633,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
 
           {/* Recent User Performance */}
           {recentHistory.length > 0 && (
-            <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3">
+            <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3">
               <h2 className="text-base font-semibold">{t.exercises.recentPerformance}</h2>
               <div className="divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
                 {recentHistory.map((pt) => (
@@ -661,7 +661,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
       {/* Flag Incorrect Exercise Information Modal */}
       {flagModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold flex items-center gap-2">
                 <Flag className="w-4 h-4 text-amber-500" />
@@ -676,7 +676,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
               value={flagReason}
               onChange={(e) => setFlagReason(e.target.value)}
               placeholder={t.apex.flagReasonPlaceholder}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
             />
             <div className="flex justify-end gap-2">
               <button

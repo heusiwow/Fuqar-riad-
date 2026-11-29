@@ -8,6 +8,7 @@ import {
   Dumbbell,
   Link2,
   MessageSquare,
+  Package,
   Play,
   Plus,
   QrCode,
@@ -19,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { QrScannerModal } from '../common/QrScannerModal';
+import { ExerciseThumbnail } from '../exercises/ExerciseThumbnail';
 import { useApp } from '../../context/AppContext';
 import {
   GOAL_LABELS,
@@ -37,11 +39,71 @@ import {
   computeMuscleGroupStats,
   detectFatigueAndSpikes,
   evaluateGoalProgress,
+  evaluateSubscriptionExpiry,
   formatDuration,
   formatWeight,
   getLocalDateKey,
   getStartOfWeekIso,
 } from '../../utils/calculations';
+
+interface ChampagneRingProps {
+  pct: number;
+  label: string;
+  size?: number;
+}
+
+const ChampagneProgressRing: React.FC<ChampagneRingProps> = ({
+  pct,
+  label,
+  size = 56,
+}) => {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  const strokeWidth = 5;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <div
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <defs>
+          <linearGradient id="form-gold-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#EAD7A4" />
+            <stop offset="55%" stopColor="#CFAF69" />
+            <stop offset="100%" stopColor="#8C6B27" />
+          </linearGradient>
+        </defs>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={strokeWidth}
+          className="text-neutral-200/85 dark:text-white/[0.08]"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="url(#form-gold-ring-grad)"
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className="transition-all duration-500 ease-out"
+        />
+      </svg>
+      <span className="absolute text-[11px] font-mono font-bold tabular-nums text-neutral-800 dark:text-[#EAD7A4]">
+        {label}
+      </span>
+    </div>
+  );
+};
 
 export const DashboardView: React.FC = () => {
   const {
@@ -69,6 +131,7 @@ export const DashboardView: React.FC = () => {
     setActiveSection,
     openHistorySession,
     openExerciseDetail,
+    openExercisePreview,
     startWorkoutFromTemplate,
     startBlankWorkout,
     showToast,
@@ -98,6 +161,23 @@ export const DashboardView: React.FC = () => {
     [coachAssignments]
   );
   const activeGoals = useMemo(() => goals.filter((g) => g.status === 'active'), [goals]);
+
+  const athleteSubStatus = useMemo(() => {
+    const nonCancelled = athleteGymSubscriptions.filter((s) => s.status !== 'cancelled');
+    if (nonCancelled.length === 0) return null;
+    const preferred =
+      profile?.coachId && nonCancelled.some((s) => s.coachId === profile.coachId)
+        ? nonCancelled.filter((s) => s.coachId === profile.coachId)
+        : nonCancelled;
+    const todayStr = getLocalDateKey();
+    const evaluated = preferred
+      .map((sub) => ({ sub, info: evaluateSubscriptionExpiry(sub, todayStr) }))
+      .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
+    const urgent =
+      evaluated.find((x) => x.info.state === 'expired' || x.info.state === 'expiring_soon') ?? null;
+    const primary = urgent ?? evaluated[evaluated.length - 1];
+    return { primary, urgent };
+  }, [athleteGymSubscriptions, profile?.coachId]);
 
   const handleAcceptAssignment = async (assignmentId: string) => {
     if (!firebaseUser) return;
@@ -224,10 +304,10 @@ export const DashboardView: React.FC = () => {
   if (dataLoading) {
     return (
       <div className="space-y-6 animate-pulse">
-        <div className="h-36 rounded-2xl bg-neutral-200 dark:bg-[#121417]" />
+        <div className="h-36 rounded-2xl bg-neutral-200 dark:bg-[#17171A]" />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="h-24 rounded-2xl bg-neutral-200 dark:bg-[#121417]" />
+            <div key={n} className="h-24 rounded-2xl bg-neutral-200 dark:bg-[#17171A]" />
           ))}
         </div>
       </div>
@@ -236,6 +316,80 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Athlete Automatic Subscription Expiry Alert Banner */}
+      {!isCoach && athleteSubStatus?.urgent && (() => {
+        const { sub, info } = athleteSubStatus.urgent;
+        const isExpired = info.state === 'expired';
+        return (
+          <section
+            role="alert"
+            className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              isExpired
+                ? 'border-rose-500/45 bg-rose-500/10'
+                : 'border-amber-500/45 bg-amber-500/10'
+            }`}
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <div
+                className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0 ${
+                  isExpired ? 'bg-rose-600' : 'bg-amber-600'
+                }`}
+              >
+                <CreditCard className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5 min-w-0">
+                <p
+                  className={`text-sm font-bold ${
+                    isExpired
+                      ? 'text-rose-800 dark:text-rose-200'
+                      : 'text-amber-900 dark:text-amber-200'
+                  }`}
+                >
+                  {isExpired
+                    ? language === 'ar'
+                      ? `انتهى اشتراكك في القاعة (${sub.tierName})`
+                      : `Your Gym Membership Expired (${sub.tierName})`
+                    : info.daysLeft === 0
+                      ? language === 'ar'
+                        ? `اشتراكك في القاعة ينتهي اليوم (${sub.tierName})`
+                        : `Your Gym Membership Expires Today (${sub.tierName})`
+                      : language === 'ar'
+                        ? `اقترب انتهاء اشتراكك — متبقي ${info.daysLeft} ${info.daysLeft === 1 ? 'يوم واحد' : 'أيام'}`
+                        : `Membership Expiring Soon — ${info.daysLeft} day${info.daysLeft === 1 ? '' : 's'} left`}
+                </p>
+                <p
+                  className={`text-xs leading-relaxed ${
+                    isExpired
+                      ? 'text-rose-700/90 dark:text-rose-200/80'
+                      : 'text-amber-800/90 dark:text-amber-200/80'
+                  }`}
+                >
+                  {isExpired
+                    ? language === 'ar'
+                      ? `انتهى الاشتراك بتاريخ ${sub.endDate}. يُرجى التواصل مع الكابتن لتجديد عضويتك.`
+                      : `Expired on ${sub.endDate}. Please contact your coach to renew your membership.`
+                    : language === 'ar'
+                      ? `تاريخ الانتهاء: ${sub.endDate}. يمكنك تجديد الاشتراك لدى الكابتن قبل التوقف.`
+                      : `Ends on ${sub.endDate}. Contact your coach to renew before access lapses.`}
+                </p>
+              </div>
+            </div>
+            {athleteCoachLink && (
+              <button
+                type="button"
+                onClick={() => setActiveSection('messaging')}
+                className={`min-h-[40px] px-4 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                  isExpired ? 'bg-rose-600 hover:bg-rose-500' : 'bg-amber-600 hover:bg-amber-500'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                {language === 'ar' ? 'تواصل مع الكابتن' : 'Message Coach'}
+              </button>
+            )}
+          </section>
+        );
+      })()}
+
       {/* Immediate Coach Course Notification Card */}
       {latestCoachCourseNotice && (
         <section className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -282,7 +436,7 @@ export const DashboardView: React.FC = () => {
                 dismissCoachCourseNotice();
                 setActiveSection('programs');
               }}
-              className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-700 text-xs font-medium cursor-pointer"
+              className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-700 text-xs font-medium cursor-pointer"
             >
               {t.apex.viewCourseBtn}
             </button>
@@ -299,10 +453,14 @@ export const DashboardView: React.FC = () => {
       )}
 
       {/* Top Focal Hero: Today's Planned Workout or Active Session */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="relative overflow-hidden bg-gradient-to-br from-white via-[#FAF8F3] to-emerald-50/45 dark:from-[#17171A] dark:via-[#17171A] dark:to-[#1E1A13] border border-neutral-200/85 dark:border-[#CFAF6B]/20 rounded-3xl shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:shadow-none p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -end-24 w-64 h-64 rounded-full bg-[#CFAF69]/12 dark:bg-[#CFAF69]/10 blur-3xl"
+        />
+        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+            <p className="text-xs font-semibold tracking-wide text-emerald-600 dark:text-emerald-400">
               {activeSession ? t.dashboard.resumeSession : t.dashboard.todaysWorkout}
             </p>
             {activeSession ? (
@@ -350,17 +508,17 @@ export const DashboardView: React.FC = () => {
             {activeSession ? (
               <button
                 onClick={() => setActiveSection('live')}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
               >
-                <Play className="w-4 h-4" />
+                <Play className="w-4 h-4 fill-current" />
                 {t.dashboard.resumeSession}
               </button>
             ) : todayWorkoutTemplate ? (
               <button
                 onClick={() => startWorkoutFromTemplate(todayWorkoutTemplate, activeProgram)}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
               >
-                <Play className="w-4 h-4" />
+                <Play className="w-4 h-4 fill-current" />
                 {t.dashboard.startTodayWorkout}
               </button>
             ) : (
@@ -368,7 +526,7 @@ export const DashboardView: React.FC = () => {
                 {!activeProgram && (
                   <button
                     onClick={() => setActiveSection('programs')}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     {t.dashboard.createProgramBtn}
@@ -376,7 +534,7 @@ export const DashboardView: React.FC = () => {
                 )}
                 <button
                   onClick={startBlankWorkout}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800/60 text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  className="min-h-[44px] px-5 py-2.5 rounded-full border border-neutral-300 dark:border-white/15 hover:bg-neutral-100 dark:hover:bg-white/[0.06] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <Play className="w-4 h-4 text-emerald-500" />
                   {t.dashboard.quickStartEmpty}
@@ -385,19 +543,46 @@ export const DashboardView: React.FC = () => {
             )}
             <button
               onClick={() => setActiveSection('ai')}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+              className="min-h-[44px] px-5 py-2.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
               {t.nav.ai}
             </button>
           </div>
         </div>
+
+        {(activeSession?.exercises.length || todayWorkoutTemplate?.exercises.length) ? (
+          <div className="relative mt-4 pt-4 border-t border-neutral-200/80 dark:border-white/[0.08]">
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+              {(activeSession?.exercises ?? todayWorkoutTemplate?.exercises ?? []).map((ex) => (
+                <button
+                  key={ex.itemId}
+                  type="button"
+                  onClick={() => openExercisePreview(ex.exerciseId)}
+                  className="group shrink-0 flex items-center gap-2.5 pe-3.5 ps-1.5 py-1.5 rounded-xl bg-white/85 dark:bg-[#0F0F11]/90 border border-neutral-200/80 dark:border-white/[0.08] hover:border-emerald-500/50 transition-colors cursor-pointer"
+                >
+                  <ExerciseThumbnail exerciseId={ex.exerciseId} size="sm" />
+                  <div className="text-start max-w-[140px]">
+                    <p className="text-xs font-semibold truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                      {language === 'ar' ? ex.exerciseNameAr : ex.exerciseNameEn}
+                    </p>
+                    <p className="text-[10px] text-neutral-500 font-mono tabular-nums">
+                      {'targetRepsMin' in ex
+                        ? `${ex.sets} × ${ex.targetRepsMin}-${ex.targetRepsMax}`
+                        : `${ex.sets.length} × ${ex.sets[0]?.targetRepsMin ?? ex.sets[0]?.reps ?? 8}-${ex.sets[0]?.targetRepsMax ?? ex.sets[0]?.reps ?? 12}`}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {/* Coach Connection Strip (Athletes or Deep-Link Invite Pending) */}
       {(!isCoach || Boolean(pendingJoinCode)) && (
         athleteCoachLink ? (
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-3">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -415,7 +600,15 @@ export const DashboardView: React.FC = () => {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('supplements')}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  {t.nav.supplements}
+                </button>
                 <button
                   type="button"
                   onClick={() => setActiveSection('messaging')}
@@ -434,16 +627,10 @@ export const DashboardView: React.FC = () => {
               </div>
             </div>
 
-            {athleteGymSubscriptions.length > 0 && (() => {
-              const latestSub = athleteGymSubscriptions[0];
-              const todayStr = getLocalDateKey();
-              const diffDays = Math.ceil(
-                (new Date(latestSub.endDate + 'T00:00:00').getTime() -
-                  new Date(todayStr + 'T00:00:00').getTime()) /
-                  86400000
-              );
-              const isExpired = latestSub.status === 'expired' || diffDays < 0;
-              const isExpiringSoon = !isExpired && diffDays <= 5;
+            {athleteSubStatus && (() => {
+              const { sub: latestSub, info } = athleteSubStatus.primary;
+              const isExpired = info.state === 'expired';
+              const isExpiringSoon = info.state === 'expiring_soon';
               return (
                 <div
                   className={`px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
@@ -451,7 +638,7 @@ export const DashboardView: React.FC = () => {
                       ? 'bg-red-500/8 border-red-500/30 text-red-700 dark:text-red-300'
                       : isExpiringSoon
                         ? 'bg-amber-500/10 border-amber-500/35 text-amber-800 dark:text-amber-300'
-                        : 'bg-neutral-50 dark:bg-[#090A0B] border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300'
+                        : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 font-medium">
@@ -465,18 +652,22 @@ export const DashboardView: React.FC = () => {
                       ? language === 'ar'
                         ? `منتهي (${latestSub.endDate})`
                         : `Expired (${latestSub.endDate})`
-                      : language === 'ar'
-                        ? `ينتهي ${latestSub.endDate} (متبقي ${diffDays} يوم)`
-                        : `Expires ${latestSub.endDate} (${diffDays}d left)`}
+                      : info.daysLeft === 0
+                        ? language === 'ar'
+                          ? `ينتهي اليوم (${latestSub.endDate})`
+                          : `Expires today (${latestSub.endDate})`
+                        : language === 'ar'
+                          ? `ينتهي ${latestSub.endDate} (متبقي ${info.daysLeft} يوم)`
+                          : `Expires ${latestSub.endDate} (${info.daysLeft}d left)`}
                   </span>
                 </div>
               );
             })()}
           </section>
         ) : (
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-emerald-500 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-emerald-500 flex items-center justify-center shrink-0">
                 <Link2 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -502,8 +693,8 @@ export const DashboardView: React.FC = () => {
                   type="text"
                   value={quickJoinCode}
                   onChange={(e) => setQuickJoinCode(e.target.value)}
-                  placeholder="CAP-... / APEX-..."
-                  className="w-36 sm:w-44 min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs uppercase"
+                  placeholder="CAP-... / FORM-..."
+                  className="w-36 sm:w-44 min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs uppercase"
                 />
                 <button
                   type="submit"
@@ -558,7 +749,7 @@ export const DashboardView: React.FC = () => {
             {pendingAssignments.map((assign) => (
               <div
                 key={assign.id}
-                className="p-3 rounded-xl bg-white dark:bg-[#121417] border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="p-3 rounded-xl bg-white dark:bg-[#17171A] border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-semibold truncate">{assign.programName}</p>
@@ -589,37 +780,74 @@ export const DashboardView: React.FC = () => {
         </section>
       )}
 
-      {/* 3-Column KPI Summary Strip */}
+      {/* 3-Column Bento KPI Ring Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-1">
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">{t.dashboard.weeklyCompletion}</p>
-          <p className="text-2xl font-bold font-mono tabular-nums">
-            {stats.sessionsThisWeekCount}
-            <span className="text-sm font-normal text-neutral-500"> / {stats.weeklyTarget}</span>
-          </p>
-          <div className="w-full h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden mt-2">
-            <div
-              className="h-full bg-emerald-500 rounded-full transition-all"
-              style={{
-                width: `${Math.min(100, Math.round((stats.sessionsThisWeekCount / Math.max(1, stats.weeklyTarget)) * 100))}%`,
-              }}
-            />
-          </div>
-        </div>
+        {(() => {
+          const weeklyPct = Math.min(
+            100,
+            Math.round((stats.sessionsThisWeekCount / Math.max(1, stats.weeklyTarget)) * 100)
+          );
+          const progTotal = activeProgram
+            ? Math.max(1, activeProgram.durationWeeks * activeProgram.weeklyFrequency)
+            : 10;
+          const progDone = activeProgram ? activeProgram.completedSessions : stats.totalSessions % 10;
+          const progPct = activeProgram
+            ? Math.min(100, Math.round((progDone / progTotal) * 100))
+            : stats.totalSessions > 0
+              ? Math.max(15, Math.min(100, (stats.totalSessions % 10 || 10) * 10))
+              : 0;
 
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-1">
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">{t.dashboard.totalSessions}</p>
-          <p className="text-2xl font-bold font-mono tabular-nums">{stats.totalSessions}</p>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">{t.dashboard.sessionsUnit}</p>
-        </div>
+          return (
+            <>
+              <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.08] hover:border-[#CFAF69]/40 transition-colors rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:p-5 flex items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    {t.dashboard.weeklyCompletion}
+                  </p>
+                  <p className="text-2xl font-bold font-mono tabular-nums">
+                    {stats.sessionsThisWeekCount}
+                    <span className="text-sm font-normal text-neutral-500"> / {stats.weeklyTarget}</span>
+                  </p>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    {language === 'ar' ? 'هدف الأسبوع الحالي' : 'This week’s target'}
+                  </p>
+                </div>
+                <ChampagneProgressRing pct={weeklyPct} label={`${weeklyPct}%`} />
+              </div>
 
-        <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-1">
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">{t.dashboard.consistency}</p>
-          <p className="text-2xl font-bold font-mono tabular-nums">{stats.consistencyPct}%</p>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-            {stats.uniqueTrainingDays30} {t.dashboard.sessionsUnit}
-          </p>
-        </div>
+              <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.08] hover:border-[#CFAF69]/40 transition-colors rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:p-5 flex items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    {t.dashboard.consistency}
+                  </p>
+                  <p className="text-2xl font-bold font-mono tabular-nums">{stats.consistencyPct}%</p>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+                    {stats.uniqueTrainingDays30} {t.dashboard.sessionsUnit}
+                  </p>
+                </div>
+                <ChampagneProgressRing pct={stats.consistencyPct} label={`${stats.consistencyPct}%`} />
+              </div>
+
+              <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.08] hover:border-[#CFAF69]/40 transition-colors rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 sm:p-5 flex items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    {t.dashboard.totalSessions}
+                  </p>
+                  <p className="text-2xl font-bold font-mono tabular-nums">{stats.totalSessions}</p>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                    {activeProgram
+                      ? `${activeProgram.completedSessions} / ${progTotal} ${t.dashboard.sessionsUnit}`
+                      : t.dashboard.sessionsUnit}
+                  </p>
+                </div>
+                <ChampagneProgressRing
+                  pct={progPct}
+                  label={activeProgram ? `${progPct}%` : `${stats.totalSessions}`}
+                />
+              </div>
+            </>
+          );
+        })()}
       </section>
 
       {/* Main 2-Column Content Grid */}
@@ -627,7 +855,7 @@ export const DashboardView: React.FC = () => {
         {/* Left 2 Columns */}
         <div className="lg:col-span-2 space-y-6">
           {/* Recent Workout Activity */}
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">{t.dashboard.recentActivity}</h2>
               {sessions.length > 0 && (
@@ -685,7 +913,7 @@ export const DashboardView: React.FC = () => {
           </section>
 
           {/* Muscle Group Volume Distribution (Last 30 Days) */}
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">{t.dashboard.muscleDistribution}</h2>
               <button
@@ -731,7 +959,7 @@ export const DashboardView: React.FC = () => {
         {/* Right Column */}
         <div className="space-y-6">
           {/* Active Program & Upcoming 7-Day Schedule */}
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-emerald-500" />
@@ -769,7 +997,7 @@ export const DashboardView: React.FC = () => {
                         className={`px-3 py-2 rounded-xl flex items-center justify-between text-xs ${
                           isToday
                             ? 'bg-emerald-500/10 border border-emerald-500/30 font-medium'
-                            : 'bg-neutral-50 dark:bg-[#090A0B]'
+                            : 'bg-neutral-50 dark:bg-[#0F0F11]'
                         }`}
                       >
                         <span className={isToday ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500'}>
@@ -787,7 +1015,7 @@ export const DashboardView: React.FC = () => {
           </section>
 
           {/* Recent Strength Improvements */}
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3">
             <h2 className="text-base font-semibold flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-emerald-500" />
               {t.dashboard.recentImprovements}
@@ -817,7 +1045,7 @@ export const DashboardView: React.FC = () => {
           </section>
 
           {/* Active Performance Goals */}
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold flex items-center gap-2">
                 <Target className="w-4 h-4 text-emerald-500" />
@@ -870,7 +1098,7 @@ export const DashboardView: React.FC = () => {
           </section>
 
           {/* Personal Records */}
-          <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3">
+          <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-emerald-500" />

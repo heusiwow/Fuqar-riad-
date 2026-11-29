@@ -1,6 +1,34 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  /* FORM Signature Palette — Matte Champagne Gold & Burnished Bronze */
+  --color-emerald-50: #fbf8f1;
+  --color-emerald-100: #f4ebd8;
+  --color-emerald-200: #e7d5ad;
+  --color-emerald-300: #d9be82;
+  --color-emerald-400: #cfb06b;
+  --color-emerald-500: #b89448;
+  --color-emerald-600: #8c6b27;
+  --color-emerald-700: #73561d;
+  --color-emerald-800: #5b4316;
+  --color-emerald-900: #423010;
+  --color-emerald-950: #281c08;
+
+  /* Warm Alabaster (Light) & Velvety Matte Charcoal (Dark) */
+  --color-neutral-50: #f7f5f0;
+  --color-neutral-100: #efece5;
+  --color-neutral-200: #e4dfd4;
+  --color-neutral-300: #cfc8b8;
+  --color-neutral-400: #9b9589;
+  --color-neutral-500: #706b61;
+  --color-neutral-600: #524e46;
+  --color-neutral-700: #383632;
+  --color-neutral-800: #262528;
+  --color-neutral-900: #17171a;
+  --color-neutral-950: #0f0f11;
+}
+
 @layer base {
   :root {
     --font-display: 'Outfit', 'IBM Plex Sans Arabic', system-ui, sans-serif;
@@ -11,10 +39,16 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
 
   html[dir="rtl"] {
     font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  body {
+    transition: background-color 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   h1, h2, h3, .font-display {
@@ -27,6 +61,11 @@
   html[dir="rtl"] h3,
   html[dir="rtl"] .font-display {
     font-family: 'IBM Plex Sans Arabic', 'Outfit', system-ui, sans-serif;
+  }
+
+  button,
+  [role="button"] {
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .tabular-nums {
@@ -43,11 +82,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(115, 115, 115, 0.25);
+  background: rgba(184, 148, 72, 0.28);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(115, 115, 115, 0.45);
+  background: rgba(207, 176, 107, 0.5);
 }
 
 @media (prefers-reduced-motion: reduce) {

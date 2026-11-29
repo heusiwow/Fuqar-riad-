@@ -231,7 +231,7 @@ export const ExerciseLibraryView: React.FC = () => {
       </div>
 
       {/* Filters */}
-      <div className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div className="relative md:col-span-2">
             <Search className="w-4 h-4 text-neutral-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
@@ -240,14 +240,14 @@ export const ExerciseLibraryView: React.FC = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.common.searchPlaceholder}
-              className="w-full min-h-[42px] ps-10 pe-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[42px] ps-10 pe-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
             />
           </div>
 
           <select
             value={muscleFilter}
             onChange={(e) => setMuscleFilter(e.target.value as MuscleGroup | 'all')}
-            className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+            className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
           >
             <option value="all">{t.exercises.filterMuscle}: {t.common.all}</option>
             {ALL_MUSCLES.map((m) => (
@@ -260,7 +260,7 @@ export const ExerciseLibraryView: React.FC = () => {
           <select
             value={equipmentFilter}
             onChange={(e) => setEquipmentFilter(e.target.value as EquipmentType | 'all')}
-            className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
+            className="min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm focus:outline-none focus:border-emerald-500"
           >
             <option value="all">{t.exercises.filterEquipment}: {t.common.all}</option>
             {ALL_EQUIPMENT.map((eq) => (
@@ -361,7 +361,7 @@ export const ExerciseLibraryView: React.FC = () => {
             return (
               <div
                 key={ex.id}
-                className="group bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/40 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-colors"
+                className="group bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500/40 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-colors"
               >
                 <div className="flex items-start gap-3">
                   <button
@@ -445,7 +445,7 @@ export const ExerciseLibraryView: React.FC = () => {
       {/* Custom Exercise Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="w-full max-w-2xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[90vh] flex flex-col overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
               <h2 className="text-base font-semibold">
                 {editingCustom ? t.exercises.editCustom : t.exercises.createCustom}
@@ -469,7 +469,7 @@ export const ExerciseLibraryView: React.FC = () => {
                     required
                     value={nameEn}
                     onChange={(e) => setNameEn(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   />
                 </div>
                 <div>
@@ -480,7 +480,7 @@ export const ExerciseLibraryView: React.FC = () => {
                     type="text"
                     value={nameAr}
                     onChange={(e) => setNameAr(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   />
                 </div>
               </div>
@@ -493,7 +493,7 @@ export const ExerciseLibraryView: React.FC = () => {
                   <select
                     value={equipment}
                     onChange={(e) => setEquipment(e.target.value as EquipmentType)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   >
                     {ALL_EQUIPMENT.map((eq) => (
                       <option key={eq} value={eq}>
@@ -509,7 +509,7 @@ export const ExerciseLibraryView: React.FC = () => {
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as ExerciseCategory)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   >
                     <option value="compound">{tLabel(CATEGORY_LABELS.compound, language)}</option>
                     <option value="isolation">{tLabel(CATEGORY_LABELS.isolation, language)}</option>
@@ -522,7 +522,7 @@ export const ExerciseLibraryView: React.FC = () => {
                   <select
                     value={difficulty}
                     onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   >
                     {(['beginner', 'intermediate', 'advanced'] as const).map((lvl) => (
                       <option key={lvl} value={lvl}>
@@ -603,7 +603,7 @@ export const ExerciseLibraryView: React.FC = () => {
                   rows={2}
                   value={startingPosition}
                   onChange={(e) => setStartingPosition(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                 />
               </div>
 
@@ -615,7 +615,7 @@ export const ExerciseLibraryView: React.FC = () => {
                   rows={3}
                   value={instructionsText}
                   onChange={(e) => setInstructionsText(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                 />
               </div>
 
@@ -628,7 +628,7 @@ export const ExerciseLibraryView: React.FC = () => {
                     type="text"
                     value={breathing}
                     onChange={(e) => setBreathing(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   />
                 </div>
                 <div>
@@ -639,7 +639,7 @@ export const ExerciseLibraryView: React.FC = () => {
                     type="text"
                     value={safety}
                     onChange={(e) => setSafety(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   />
                 </div>
               </div>
@@ -652,7 +652,7 @@ export const ExerciseLibraryView: React.FC = () => {
                   rows={2}
                   value={personalNotes}
                   onChange={(e) => setPersonalNotes(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                 />
               </div>
 

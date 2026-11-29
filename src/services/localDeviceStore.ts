@@ -111,7 +111,7 @@ export function localEnsureUserProfile(
   const nowIso = new Date().toISOString();
   const initialProfile: UserProfile = {
     uid: LOCAL_DEVICE_UID,
-    displayName: (displayName || '').trim() || (defaults?.language === 'ar' ? 'رياضي APEX' : 'APEX Athlete'),
+    displayName: (displayName || '').trim() || (defaults?.language === 'ar' ? 'رياضي FORM' : 'FORM Athlete'),
     role: defaults?.role ?? 'athlete',
     roleSelected: defaults?.roleSelected ?? false,
     ageGroup: 'adult',

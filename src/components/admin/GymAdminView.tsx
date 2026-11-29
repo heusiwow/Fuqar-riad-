@@ -28,7 +28,7 @@ export const GymAdminView: React.FC = () => {
   const [flagFilter, setFlagFilter] = useState<'all' | 'open' | 'reviewed'>('all');
 
   // Org settings draft
-  const [orgName, setOrgName] = useState('APEX Performance Club');
+  const [orgName, setOrgName] = useState('FORM Performance Club');
   const [orgLang, setOrgLang] = useState<Language>('en');
   const [allowSelfProgram, setAllowSelfProgram] = useState(true);
   const [requireYouthApproval, setRequireYouthApproval] = useState(true);
@@ -67,7 +67,7 @@ export const GymAdminView: React.FC = () => {
 
   if (!isAdmin) {
     return (
-      <div className="py-16 text-center bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6">
+      <div className="py-16 text-center bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6">
         <Shield className="w-8 h-8 text-neutral-400 mx-auto mb-2" />
         <p className="text-sm text-neutral-500">
           {language === 'ar'
@@ -87,7 +87,7 @@ export const GymAdminView: React.FC = () => {
       await saveGymOrganization(
         {
           id: orgId,
-          name: orgName.trim() || 'APEX Performance Club',
+          name: orgName.trim() || 'FORM Performance Club',
           ownerUid: firebaseUser.uid,
           defaultLanguage: orgLang,
           allowAthleteSelfProgram: allowSelfProgram,
@@ -191,7 +191,7 @@ export const GymAdminView: React.FC = () => {
       {/* Organization Settings */}
       <form
         onSubmit={handleSaveOrg}
-        className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4"
+        className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4"
       >
         <h2 className="text-base font-bold">{t.apex.orgSettingsTitle}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -204,7 +204,7 @@ export const GymAdminView: React.FC = () => {
               required
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
-              className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+              className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
             />
           </div>
           <div>
@@ -212,7 +212,7 @@ export const GymAdminView: React.FC = () => {
             <select
               value={orgLang}
               onChange={(e) => setOrgLang(e.target.value as Language)}
-              className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+              className="w-full min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
             >
               <option value="en">English</option>
               <option value="ar">العربية</option>
@@ -221,7 +221,7 @@ export const GymAdminView: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs cursor-pointer">
+          <label className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs cursor-pointer">
             <span>
               {language === 'ar'
                 ? 'السماح للرياضيين بإنشاء برامجهم الخاصة'
@@ -234,7 +234,7 @@ export const GymAdminView: React.FC = () => {
               className="w-4 h-4 accent-emerald-500"
             />
           </label>
-          <label className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs cursor-pointer">
+          <label className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 text-xs cursor-pointer">
             <span>
               {language === 'ar'
                 ? 'اشتراط إشراف مدرب لفئة الناشئين'
@@ -259,7 +259,7 @@ export const GymAdminView: React.FC = () => {
       </form>
 
       {/* Organization Members */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <h2 className="text-base font-bold flex items-center gap-2">
           <Users className="w-4 h-4 text-emerald-500" />
           {t.apex.memberRolesTitle}
@@ -279,7 +279,7 @@ export const GymAdminView: React.FC = () => {
                 value={memUid}
                 onChange={(e) => setMemUid(e.target.value)}
                 placeholder={language === 'ar' ? 'معرّف العضو (UID)' : 'Member UID'}
-                className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
               />
               <input
                 type="text"
@@ -287,12 +287,12 @@ export const GymAdminView: React.FC = () => {
                 value={memName}
                 onChange={(e) => setMemName(e.target.value)}
                 placeholder={t.profile.displayName}
-                className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
               />
               <select
                 value={memRole}
                 onChange={(e) => setMemRole(e.target.value as UserRole)}
-                className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
               >
                 <option value="coach">{t.apex.roleCoach}</option>
                 <option value="athlete">{t.apex.roleAthlete}</option>
@@ -325,7 +325,7 @@ export const GymAdminView: React.FC = () => {
                         onChange={(e) =>
                           handleUpdateMember(m, { role: e.target.value as UserRole })
                         }
-                        className="min-h-[34px] px-2.5 rounded-lg bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                        className="min-h-[34px] px-2.5 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                       >
                         <option value="coach">{t.apex.roleCoach}</option>
                         <option value="athlete">{t.apex.roleAthlete}</option>
@@ -368,13 +368,13 @@ export const GymAdminView: React.FC = () => {
       </section>
 
       {/* Flagged Exercise Accuracy Reports */}
-      <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-bold flex items-center gap-2">
             <Flag className="w-4 h-4 text-amber-500" />
             {t.apex.flaggedContentTitle} ({filteredFlags.length})
           </h2>
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#090A0B]">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#0F0F11]">
             {(
               [
                 ['all', t.common.all],
@@ -388,7 +388,7 @@ export const GymAdminView: React.FC = () => {
                 onClick={() => setFlagFilter(k)}
                 className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${
                   flagFilter === k
-                    ? 'bg-white dark:bg-[#1A1D22] shadow-xs'
+                    ? 'bg-white dark:bg-[#202024] shadow-xs'
                     : 'text-neutral-500'
                 }`}
               >
@@ -405,7 +405,7 @@ export const GymAdminView: React.FC = () => {
             {filteredFlags.map((f) => (
               <div
                 key={f.id}
-                className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-1 text-xs">
                   <div className="flex items-center gap-2">

@@ -14,8 +14,10 @@ import { CoachDashboardView } from './components/coach/CoachDashboardView';
 import { MessagingView } from './components/messaging/MessagingView';
 import { GymAdminView } from './components/admin/GymAdminView';
 import { PhilosophiesView } from './components/philosophies/PhilosophiesView';
+import { SupplementsStoreView } from './components/supplements/SupplementsStoreView';
 import { RoleOnboardingScreen } from './components/auth/RoleOnboardingScreen';
 import { AppShell } from './components/layout/AppShell';
+import { BrandLogo } from './components/common/BrandLogo';
 import { AppProvider, useApp } from './context/AppContext';
 
 class ErrorBoundary extends Component<
@@ -48,9 +50,9 @@ class ErrorBoundary extends Component<
       return (
         <div
           dir={isAr ? 'rtl' : 'ltr'}
-          className="min-h-screen flex items-center justify-center p-6 bg-neutral-50 dark:bg-[#090A0B] text-neutral-900 dark:text-neutral-100"
+          className="min-h-screen flex items-center justify-center p-6 bg-neutral-50 dark:bg-[#0F0F11] text-neutral-900 dark:text-neutral-100"
         >
-          <div className="max-w-md w-full bg-white dark:bg-[#121417] border border-red-500/30 rounded-2xl p-6 space-y-4">
+          <div className="max-w-md w-full bg-white dark:bg-[#17171A] border border-red-500/30 rounded-2xl p-6 space-y-4">
             <h1 className="text-lg font-bold">
               {isAr ? 'حدث خطأ غير متوقع في التطبيق' : 'Application Error'}
             </h1>
@@ -74,8 +76,8 @@ const IronlogRouter: React.FC = () => {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-[#090A0B] text-neutral-500 text-sm font-display font-bold tracking-widest">
-        APEX
+      <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-[#0F0F11]">
+        <BrandLogo size="lg" />
       </div>
     );
   }
@@ -86,8 +88,8 @@ const IronlogRouter: React.FC = () => {
 
   if (dataLoading && !profile) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-[#090A0B] text-neutral-500 text-sm font-display font-bold tracking-widest">
-        APEX
+      <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-[#0F0F11]">
+        <BrandLogo size="lg" />
       </div>
     );
   }
@@ -120,6 +122,8 @@ const IronlogRouter: React.FC = () => {
         return <AIAssistantView />;
       case 'coach':
         return <CoachDashboardView />;
+      case 'supplements':
+        return <SupplementsStoreView />;
       case 'messaging':
         return <MessagingView />;
       case 'admin':

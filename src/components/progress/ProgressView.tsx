@@ -8,7 +8,8 @@ import {
   saveBodyMeasurement,
   saveManualMacroLog,
 } from '../../services/firestoreService';
-import { getLocalDateKey, toDisplayWeight, toStorageKg } from '../../utils/calculations';
+import { getLocalDateKey, parseDisplayDate, toDisplayWeight, toStorageKg } from '../../utils/calculations';
+import { sanitizeNumericText } from '../../utils/numbers';
 import { TrendLineChart } from '../common/Charts';
 
 export const ProgressView: React.FC = () => {
@@ -140,7 +141,7 @@ export const ProgressView: React.FC = () => {
         const raw = Number(m[chartMetric] || 0);
         const val = chartMetric === 'bodyWeightKg' ? toDisplayWeight(raw, unit) : raw;
         return {
-          label: new Date(m.date).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US', {
+          label: parseDisplayDate(m.date).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US', {
             month: 'short',
             day: 'numeric',
           }),
@@ -152,7 +153,7 @@ export const ProgressView: React.FC = () => {
   const macroChartPoints = useMemo(() => {
     const ordered = [...macros].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
     return ordered.map((m) => ({
-      label: new Date(m.dateKey).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US', {
+      label: parseDisplayDate(m.dateKey).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US', {
         month: 'short',
         day: 'numeric',
       }),
@@ -169,7 +170,7 @@ export const ProgressView: React.FC = () => {
           <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">{t.progress.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 shrink-0">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 shrink-0">
           <button
             onClick={() => setTab('measurements')}
             className={`px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
@@ -198,7 +199,7 @@ export const ProgressView: React.FC = () => {
           {/* Measurement Form */}
           <form
             onSubmit={handleSaveMeasurement}
-            className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4 h-fit"
+            className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4 h-fit"
           >
             <h2 className="text-base font-semibold">{t.progress.logMeasurement}</h2>
 
@@ -209,7 +210,7 @@ export const ProgressView: React.FC = () => {
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
               />
             </div>
 
@@ -219,13 +220,12 @@ export const ProgressView: React.FC = () => {
                   {t.progress.bodyWeight} ({unitText})
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
-                  min={20}
-                  max={600}
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
                   value={bodyWeightInput}
-                  onChange={(e) => setBodyWeightInput(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setBodyWeightInput(sanitizeNumericText(e.target.value, true))}
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
@@ -233,11 +233,12 @@ export const ProgressView: React.FC = () => {
                   {t.progress.armCircumference} ({t.common.cm})
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
                   value={armCm}
-                  onChange={(e) => setArmCm(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setArmCm(sanitizeNumericText(e.target.value, true))}
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
@@ -245,11 +246,12 @@ export const ProgressView: React.FC = () => {
                   {t.progress.chestCircumference} ({t.common.cm})
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
                   value={chestCm}
-                  onChange={(e) => setChestCm(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setChestCm(sanitizeNumericText(e.target.value, true))}
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
@@ -257,11 +259,12 @@ export const ProgressView: React.FC = () => {
                   {t.progress.waistCircumference} ({t.common.cm})
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
                   value={waistCm}
-                  onChange={(e) => setWaistCm(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setWaistCm(sanitizeNumericText(e.target.value, true))}
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
@@ -269,11 +272,12 @@ export const ProgressView: React.FC = () => {
                   {t.progress.thighCircumference} ({t.common.cm})
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
                   value={thighCm}
-                  onChange={(e) => setThighCm(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setThighCm(sanitizeNumericText(e.target.value, true))}
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
@@ -281,11 +285,12 @@ export const ProgressView: React.FC = () => {
                   {t.progress.customMetricValue}
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
+                  type="text"
+                  inputMode="decimal"
+                  dir="ltr"
                   value={customValue}
-                  onChange={(e) => setCustomValue(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setCustomValue(sanitizeNumericText(e.target.value, true))}
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
             </div>
@@ -296,12 +301,12 @@ export const ProgressView: React.FC = () => {
                 type="text"
                 value={customLabel}
                 onChange={(e) => setCustomLabel(e.target.value)}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
               />
             </div>
 
             {/* Optional Private Photo */}
-            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-2">
+            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium inline-flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-emerald-500" />
@@ -327,7 +332,7 @@ export const ProgressView: React.FC = () => {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={t.common.notes}
-              className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+              className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
             />
 
             <button
@@ -342,13 +347,13 @@ export const ProgressView: React.FC = () => {
 
           {/* Chart & History */}
           <div className="lg:col-span-2 space-y-6">
-            <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+            <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-base font-semibold">{t.progress.measurementTrend}</h2>
                 <select
                   value={chartMetric}
                   onChange={(e) => setChartMetric(e.target.value as typeof chartMetric)}
-                  className="min-h-[38px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  className="min-h-[38px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                 >
                   <option value="bodyWeightKg">{t.progress.bodyWeight}</option>
                   <option value="waistCm">{t.progress.waistCircumference}</option>
@@ -365,7 +370,7 @@ export const ProgressView: React.FC = () => {
               />
             </section>
 
-            <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3">
+            <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3">
               {measurements.length === 0 ? (
                 <p className="text-sm text-neutral-500 text-center py-6">{t.progress.noMeasurements}</p>
               ) : (
@@ -373,7 +378,7 @@ export const ProgressView: React.FC = () => {
                   {measurements.map((m) => (
                     <div
                       key={m.id}
-                      className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex items-start justify-between gap-3"
+                      className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex items-start justify-between gap-3"
                     >
                       <div className="space-y-1.5 min-w-0">
                         <p className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400">
@@ -461,7 +466,7 @@ export const ProgressView: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <form
             onSubmit={handleSaveMacro}
-            className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4 h-fit"
+            className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4 h-fit"
           >
             <div>
               <h2 className="text-base font-semibold">{t.progress.macroTitle}</h2>
@@ -477,7 +482,7 @@ export const ProgressView: React.FC = () => {
                 required
                 value={macroDate}
                 onChange={(e) => setMacroDate(e.target.value)}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
               />
             </div>
 
@@ -485,37 +490,37 @@ export const ProgressView: React.FC = () => {
               <div>
                 <label className="block text-[11px] text-neutral-500 mb-1">{t.progress.protein}</label>
                 <input
-                  type="number"
-                  min={0}
-                  max={2000}
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
                   required
                   value={proteinGrams}
-                  onChange={(e) => setProteinGrams(e.target.value)}
-                  className="w-full min-h-[42px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setProteinGrams(sanitizeNumericText(e.target.value, false))}
+                  className="w-full min-h-[42px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
                 <label className="block text-[11px] text-neutral-500 mb-1">{t.progress.carbs}</label>
                 <input
-                  type="number"
-                  min={0}
-                  max={3000}
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
                   required
                   value={carbsGrams}
-                  onChange={(e) => setCarbsGrams(e.target.value)}
-                  className="w-full min-h-[42px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setCarbsGrams(sanitizeNumericText(e.target.value, false))}
+                  className="w-full min-h-[42px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
               <div>
                 <label className="block text-[11px] text-neutral-500 mb-1">{t.progress.fat}</label>
                 <input
-                  type="number"
-                  min={0}
-                  max={1000}
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
                   required
                   value={fatGrams}
-                  onChange={(e) => setFatGrams(e.target.value)}
-                  className="w-full min-h-[42px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
+                  onChange={(e) => setFatGrams(sanitizeNumericText(e.target.value, false))}
+                  className="w-full min-h-[42px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
                 />
               </div>
             </div>
@@ -525,7 +530,7 @@ export const ProgressView: React.FC = () => {
               value={macroNotes}
               onChange={(e) => setMacroNotes(e.target.value)}
               placeholder={t.common.notes}
-              className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+              className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
             />
 
             <button
@@ -538,7 +543,7 @@ export const ProgressView: React.FC = () => {
           </form>
 
           <div className="lg:col-span-2 space-y-6">
-            <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-3">
+            <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-3">
               <h2 className="text-base font-semibold">{t.progress.macroTrendChart}</h2>
               <TrendLineChart
                 points={macroChartPoints}
@@ -549,7 +554,7 @@ export const ProgressView: React.FC = () => {
               />
             </section>
 
-            <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+            <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
               <h2 className="text-base font-semibold">{t.progress.macroHistory}</h2>
               {macros.length === 0 ? (
                 <p className="text-sm text-neutral-500 py-8 text-center">{t.progress.noMacros}</p>
@@ -606,7 +611,7 @@ export const ProgressView: React.FC = () => {
           onClick={() => setPreviewPhoto(null)}
         >
           <div
-            className="relative max-w-2xl w-full bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-hidden"
+            className="relative max-w-2xl w-full bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">

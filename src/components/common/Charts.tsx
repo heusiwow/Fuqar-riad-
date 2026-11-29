@@ -157,7 +157,7 @@ export const TrendLineChart: React.FC<LineChartProps> = ({
             <path
               d={primaryPath}
               fill="none"
-              stroke="#22C55E"
+              stroke="#CFAF69"
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -196,9 +196,9 @@ export const TrendLineChart: React.FC<LineChartProps> = ({
                   cx={cx}
                   cy={cy}
                   r={isActive ? 6 : 4}
-                  fill="#22C55E"
+                  fill="#CFAF69"
                   stroke="currentColor"
-                  className="text-white dark:text-[#121417]"
+                  className="text-white dark:text-[#17171A]"
                   strokeWidth="2"
                 />
                 <rect
@@ -312,8 +312,8 @@ export const SimpleBarChart: React.FC<BarChartProps> = ({
                   width={barW}
                   height={Math.max(barH, 2)}
                   rx={4}
-                  fill={isActive ? '#4ADE80' : '#22C55E'}
-                  fillOpacity={bar.value === 0 ? 0.15 : 0.9}
+                  fill={isActive ? '#EAD7A4' : '#CFAF69'}
+                  fillOpacity={bar.value === 0 ? 0.15 : 0.92}
                 />
                 <text
                   x={x + barW / 2}

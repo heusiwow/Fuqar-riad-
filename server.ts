@@ -36,6 +36,8 @@ async function startServer() {
 
   const findLocalApkPath = () => {
     const candidates = [
+      path.join(__dirname, 'public', 'downloads', 'FORM.apk'),
+      path.join(__dirname, 'dist', 'downloads', 'FORM.apk'),
       path.join(__dirname, 'public', 'downloads', 'APEX.apk'),
       path.join(__dirname, 'dist', 'downloads', 'APEX.apk'),
     ];
@@ -59,7 +61,7 @@ async function startServer() {
       const stat = fs.statSync(localApk);
       res.json({
         available: true,
-        url: '/downloads/APEX.apk',
+        url: '/downloads/FORM.apk',
         sizeBytes: stat.size,
       });
       return;
@@ -68,7 +70,7 @@ async function startServer() {
     if (remoteUrl) {
       res.json({
         available: true,
-        url: '/downloads/APEX.apk',
+        url: '/downloads/FORM.apk',
         sizeBytes: null,
       });
       return;
@@ -80,11 +82,12 @@ async function startServer() {
     });
   });
 
-  app.get('/downloads/APEX.apk', (_req, res) => {
+  app.get(['/downloads/FORM.apk', '/downloads/APEX.apk'], (req, res) => {
+    const requestedName = req.path.endsWith('APEX.apk') ? 'APEX.apk' : 'FORM.apk';
     const localApk = findLocalApkPath();
     if (localApk) {
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      res.setHeader('Content-Disposition', 'attachment; filename="APEX.apk"');
+      res.setHeader('Content-Disposition', `attachment; filename="${requestedName}"`);
       res.sendFile(localApk);
       return;
     }
@@ -93,7 +96,7 @@ async function startServer() {
       res.redirect(302, remoteUrl);
       return;
     }
-    res.status(404).json({ error: 'APEX.apk is not uploaded yet.' });
+    res.status(404).json({ error: `${requestedName} is not uploaded yet.` });
   });
 
   // 1. AI Assistant Chat (Athlete or Coach, strictly grounded in supplied real context)
@@ -120,7 +123,7 @@ async function startServer() {
         return;
       }
 
-      const systemInstruction = `You are the APEX AI Training Assistant for a ${role === 'coach' ? 'professional strength & conditioning coach' : 'resistance-training athlete'}.
+      const systemInstruction = `You are the FORM AI Training Assistant for a ${role === 'coach' ? 'professional strength & conditioning coach' : 'resistance-training athlete'}.
 Respond in ${
         language === 'ar'
           ? 'authentic, idiomatic Modern Standard Arabic and widely recognized Arabic strength-training terminology (e.g., جولات، تكرارات، حجم تدريبي، استشفاء، تحكم بالنزول، تكرارات احتياطية، ضغط الصدر المستوي بالبار، القرفصاء الخلفية، الرفعة المميتة). Strictly avoid literal English-to-Arabic translations, dialectal slang, or awkward transliterations like بنش، سكوات، ديدلفت، أوفلاين، دروب ست، سوبر ست'
@@ -192,6 +195,9 @@ ${JSON.stringify(context).slice(0, 28000)}`;
         catalogExercises = [],
       } = req.body ?? {};
 
+      const safeDaysPerWeek = Math.max(1, Math.min(7, Math.round(Number(daysPerWeek) || 4)));
+      const safeDurationWeeks = Math.max(1, Math.min(52, Math.round(Number(durationWeeks) || 8)));
+
       const compactCatalog = Array.isArray(catalogExercises)
         ? catalogExercises.slice(0, 80).map((e: Record<string, unknown>) => ({
             id: e.id,
@@ -210,11 +216,11 @@ ${JSON.stringify(context).slice(0, 28000)}`;
             ? 'Modern Scientific Philosophy: optimize weekly effective sets per muscle (10-16 sets/wk), 1-3 RIR autoregulation, stable mechanical-tension profiles, and fatigue-to-stimulus efficiency.'
             : 'Hybrid System: anchor workouts with foundational heavy free-weight compounds (Old School discipline) followed by stable cable/machine hypertrophy accessories managed by RIR & fatigue limits (Modern Science).';
 
-      const prompt = `Design an editable, safe ${durationWeeks}-week resistance training program for a ${experienceLevel} athlete (${ageGroup}) training ${daysPerWeek} days per week with primary goal "${goal}" under training philosophy "${philosophy}".
+      const prompt = `Design an editable, safe ${safeDurationWeeks}-week resistance training program for a ${experienceLevel} athlete (${ageGroup}) training ${safeDaysPerWeek} days per week with primary goal "${goal}" under training philosophy "${philosophy}".
 ${philosophyRule}
 Available equipment: ${Array.isArray(equipment) ? equipment.join(', ') : 'barbell, dumbbell'}.
-Preferences: ${preferences || 'balanced full-musculature development'}.
-Exercises to avoid / contraindications: ${avoidExercises || 'none specified'}.
+Preferences: ${String(preferences || 'balanced full-musculature development').slice(0, 800)}.
+Exercises to avoid / contraindications: ${String(avoidExercises || 'none specified').slice(0, 800)}.
 Language for titles & guidance: ${
         language === 'ar'
           ? 'Arabic — use authentic, idiomatic Modern Standard Arabic strength & bodybuilding terminology (e.g., جولات، تكرارات، إحماء، استشفاء، التدرج التدريبي، أسبوع تخفيف الحمل). Never translate word-for-word and avoid slang or transliterations like بنش، سكوات، ديلود، أوفلاين.'
@@ -224,7 +230,7 @@ Language for titles & guidance: ${
 Use ONLY exerciseId values from this catalog:
 ${JSON.stringify(compactCatalog)}
 
-Create ${daysPerWeek} distinct workout days (workoutDays) matching the weekly frequency, and map a 7-day schedule (dayIndex 0=Monday .. 6=Sunday) assigning each workout day to appropriate days with rest days in between. Include realistic sets (2-5), rep ranges, restSeconds (60-180), targetRpe (6.5-8.5 for general sets; moderate if beginner/youth), progressionApproach, and deloadGuidance. Keep load progression conservative and safe.`;
+Create ${safeDaysPerWeek} distinct workout days (workoutDays) matching the weekly frequency, and map a 7-day schedule (dayIndex 0=Monday .. 6=Sunday) assigning each workout day to appropriate days with rest days in between. Include realistic sets (2-5), rep ranges, restSeconds (60-180), targetRpe (6.5-8.5 for general sets; moderate if beginner/youth), progressionApproach, and deloadGuidance. Keep load progression conservative and safe.`;
 
       const response = await ai.models.generateContent({
         model: MODEL_TEXT,
@@ -303,7 +309,13 @@ Create ${daysPerWeek} distinct workout days (workoutDays) matching the weekly fr
         },
       });
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse((response.text ?? '{}').trim());
+      } catch {
+        res.status(502).json({ error: 'Received malformed AI program response. Please try again.' });
+        return;
+      }
       res.json({
         draft: parsed,
         isAiGenerated: true,
@@ -351,7 +363,7 @@ Create ${daysPerWeek} distinct workout days (workoutDays) matching the weekly fr
           }))
         : [];
 
-      const prompt = `Modify the following existing APEX training program according to the user's request, without destroying unrelated structure.
+      const prompt = `Modify the following existing FORM training program according to the user's request, without destroying unrelated structure.
 User Request: "${instruction.slice(0, 1000)}"
 Philosophy Lens: ${philosophy}
 Language for output text: ${
@@ -421,7 +433,13 @@ Return the modified workouts referencing the exact existing workoutId values fro
         },
       });
 
-      const modification = JSON.parse((response.text ?? '{}').trim());
+      let modification: unknown;
+      try {
+        modification = JSON.parse((response.text ?? '{}').trim());
+      } catch {
+        res.status(502).json({ error: 'Received malformed AI program modification response. Please try again.' });
+        return;
+      }
       res.json({
         modification,
         isAiGenerated: true,
@@ -496,7 +514,13 @@ Rules:
         },
       });
 
-      const analysis = JSON.parse((response.text ?? '{}').trim());
+      let analysis: unknown;
+      try {
+        analysis = JSON.parse((response.text ?? '{}').trim());
+      } catch {
+        res.status(502).json({ error: 'Received malformed AI performance analysis response. Please try again.' });
+        return;
+      }
       res.json({
         analysis,
         isAiGenerated: true,
@@ -527,7 +551,7 @@ Rules:
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           } else if (filePath.endsWith('.apk')) {
             res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-            res.setHeader('Content-Disposition', 'attachment; filename="APEX.apk"');
+            res.setHeader('Content-Disposition', 'attachment; filename="FORM.apk"');
           }
         },
       })
@@ -542,7 +566,7 @@ Rules:
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`APEX server running on http://0.0.0.0:${PORT}`);
+    console.log(`FORM server running on http://0.0.0.0:${PORT}`);
   });
 }
 

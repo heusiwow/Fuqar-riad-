@@ -29,6 +29,7 @@ export const MessagingView: React.FC = () => {
     isLocalDeviceMode,
     profile,
     isCoach,
+    coachPermissions,
     language,
     t,
     coachRoster,
@@ -212,7 +213,7 @@ export const MessagingView: React.FC = () => {
 
       {/* Athlete Invite Code Link Card */}
       {!isCoach && !athleteCoachLink && (
-        <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4 max-w-xl">
+        <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4 max-w-xl">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-emerald-500">
               <Link2 className="w-4 h-4" />
@@ -239,7 +240,7 @@ export const MessagingView: React.FC = () => {
               value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value)}
               placeholder={t.apex.coachInvitePlaceholder}
-              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 font-mono text-sm uppercase"
+              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm uppercase"
             />
             <button
               type="submit"
@@ -261,7 +262,7 @@ export const MessagingView: React.FC = () => {
           {pendingAssignments.map((a) => (
             <div
               key={a.id}
-              className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#121417] p-3 rounded-xl border border-neutral-200 dark:border-neutral-800"
+              className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#17171A] p-3 rounded-xl border border-neutral-200 dark:border-neutral-800"
             >
               <div className="text-xs min-w-0">
                 <strong className="text-sm block truncate">{a.programName}</strong>
@@ -294,7 +295,7 @@ export const MessagingView: React.FC = () => {
       {(isCoach ? activeAthletes.length > 0 : Boolean(athleteCoachLink)) ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {isCoach && (
-            <aside className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-3 space-y-1.5 h-fit">
+            <aside className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-3 space-y-1.5 h-fit">
               <p className="px-2 py-1 text-xs font-semibold text-neutral-500">
                 {t.apex.athleteRoster}
               </p>
@@ -329,7 +330,7 @@ export const MessagingView: React.FC = () => {
           <div
             className={`${
               isCoach ? 'lg:col-span-2' : 'lg:col-span-3'
-            } bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl flex flex-col h-[64vh] min-h-[440px]`}
+            } bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none flex flex-col h-[64vh] min-h-[440px]`}
           >
             <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-bold">
@@ -342,7 +343,7 @@ export const MessagingView: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 p-0.5 rounded-lg bg-neutral-100 dark:bg-[#090A0B] text-[11px]">
+                <div className="flex items-center gap-1 p-0.5 rounded-lg bg-neutral-100 dark:bg-[#0F0F11] text-[11px]">
                   {(
                     [
                       ['all', t.common.all],
@@ -357,7 +358,7 @@ export const MessagingView: React.FC = () => {
                       onClick={() => setTypeFilter(k)}
                       className={`px-2.5 py-1 rounded-md font-medium cursor-pointer whitespace-nowrap ${
                         typeFilter === k
-                          ? 'bg-white dark:bg-[#1A1D22] text-neutral-900 dark:text-neutral-100 shadow-xs'
+                          ? 'bg-white dark:bg-[#202024] text-neutral-900 dark:text-neutral-100 shadow-xs'
                           : 'text-neutral-500'
                       }`}
                     >
@@ -368,13 +369,15 @@ export const MessagingView: React.FC = () => {
 
                 {isCoach && (
                   <select
-                    value={msgType}
+                    value={!coachPermissions.manageBroadcasts && msgType === 'announcement' ? 'direct' : msgType}
                     onChange={(e) => setMsgType(e.target.value as CoachMessage['type'])}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-xs"
+                    className="min-h-[34px] px-2.5 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
                   >
                     <option value="direct">{language === 'ar' ? 'رسالة مباشرة' : 'Direct'}</option>
                     <option value="checkin">{language === 'ar' ? 'متابعة أسبوعية' : 'Check-in'}</option>
-                    <option value="announcement">{language === 'ar' ? 'إعلان' : 'Announcement'}</option>
+                    {coachPermissions.manageBroadcasts && (
+                      <option value="announcement">{language === 'ar' ? 'إعلان' : 'Announcement'}</option>
+                    )}
                   </select>
                 )}
               </div>
@@ -401,7 +404,7 @@ export const MessagingView: React.FC = () => {
                             ? 'bg-emerald-600 text-white'
                             : m.type === 'announcement'
                               ? 'bg-amber-500/12 border border-amber-500/35 text-neutral-900 dark:text-neutral-100'
-                              : 'bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800'
+                              : 'bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800'
                         }`}
                       >
                         {m.type !== 'direct' && (
@@ -431,7 +434,7 @@ export const MessagingView: React.FC = () => {
                   key={chip}
                   type="button"
                   onClick={() => setText(chip)}
-                  className="min-h-[30px] px-2.5 rounded-lg bg-neutral-100 dark:bg-[#090A0B] hover:bg-neutral-200 dark:hover:bg-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-300 cursor-pointer"
+                  className="min-h-[30px] px-2.5 rounded-lg bg-neutral-100 dark:bg-[#0F0F11] hover:bg-neutral-200 dark:hover:bg-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-300 cursor-pointer"
                 >
                   {chip}
                 </button>
@@ -447,7 +450,7 @@ export const MessagingView: React.FC = () => {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={language === 'ar' ? 'اكتب رسالتك...' : 'Write a message...'}
-                className="flex-1 min-h-[44px] px-4 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 text-sm"
+                className="flex-1 min-h-[44px] px-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
               />
               <button
                 type="submit"
@@ -461,7 +464,7 @@ export const MessagingView: React.FC = () => {
           </div>
         </div>
       ) : isCoach ? (
-        <div className="bg-white dark:bg-[#121417] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl p-10 text-center text-sm text-neutral-500">
+        <div className="bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl p-10 text-center text-sm text-neutral-500">
           {language === 'ar'
             ? 'بانتظار انضمام أول متدرّب إليك عبر رمز الدعوة لبدء المحادثة.'
             : 'Messages unlock once at least one athlete links their account using an invite code.'}

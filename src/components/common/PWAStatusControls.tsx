@@ -27,7 +27,7 @@ const AppQRCode: React.FC<{ url: string; alt: string }> = ({ url, alt }) => {
       width: 180,
       margin: 2,
       color: {
-        dark: '#090A0B',
+        dark: '#0F0F11',
         light: '#FFFFFF',
       },
     })
@@ -106,10 +106,10 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: 'APEX Fitness & Coaching',
+          title: 'FORM Fitness & Coaching',
           text: isAr
-            ? 'حمّل تطبيق APEX للتمارين والعمل دون إنترنت:'
-            : 'Download & install APEX Fitness for offline training:',
+            ? 'حمّل تطبيق FORM للتمارين والعمل دون إنترنت:'
+            : 'Download & install FORM Fitness for offline training:',
           url: shareUrl,
         });
         return;
@@ -126,7 +126,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 p-5 space-y-4 shadow-2xl"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 p-5 space-y-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -142,11 +142,11 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
               <h3 className="text-sm sm:text-base font-bold">
                 {isInstalled
                   ? isAr
-                    ? 'مشاركة رابط تحميل APEX'
-                    : 'Share APEX App Link'
+                    ? 'مشاركة رابط تحميل FORM'
+                    : 'Share FORM App Link'
                   : isAr
-                    ? 'تثبيت تطبيق APEX على هاتفك بسهولة'
-                    : 'Install APEX on Your Device'}
+                    ? 'تثبيت تطبيق FORM على هاتفك بسهولة'
+                    : 'Install FORM on Your Device'}
               </h3>
               <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
                 {isAr
@@ -170,7 +170,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
           <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 space-y-2.5">
             <a
               href={apkDownloadUrl}
-              download="APEX.apk"
+              download="FORM.apk"
               className="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Download className="w-4 h-4" />
@@ -182,24 +182,24 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
             </a>
             <p className="text-[11px] text-neutral-700 dark:text-neutral-300 leading-relaxed">
               {isAr
-                ? 'بعد اكتمال التنزيل، افتح ملف APEX.apk واضغط «تثبيت» (إذا ظهر تنبيه الأمان أول مرة، فعّل خيار «السماح من هذا المصدر»).'
-                : 'Once downloaded, open APEX.apk and tap Install (enable "Allow from this source" if prompted the first time).'}
+                ? 'بعد اكتمال التنزيل، افتح ملف FORM.apk واضغط «تثبيت» (إذا ظهر تنبيه الأمان أول مرة، فعّل خيار «السماح من هذا المصدر»).'
+                : 'Once downloaded, open FORM.apk and tap Install (enable "Allow from this source" if prompted the first time).'}
             </p>
           </div>
         )}
 
         {/* Honest notice when APK binary has not been attached yet */}
         {!isInstalled && !apkAvailable && !isIOS && (
-          <div className="p-3.5 rounded-xl bg-neutral-100 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-1.5">
+          <div className="p-3.5 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-1.5">
             <p className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
               {isAr
-                ? 'حالة ملف APK المستقل (APEX.apk): غير مرفوع بعد'
-                : 'Standalone APEX.apk file: not attached yet'}
+                ? 'حالة ملف APK المستقل (FORM.apk): غير مرفوع بعد'
+                : 'Standalone FORM.apk file: not attached yet'}
             </p>
             <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {isAr
-                ? 'لا يمكن لهذه الصفحة تنزيل ملف APK تلقائياً إلا بعد بنائه عبر GitHub Actions (أو Android Studio) وإرفاقه. يمكنك تثبيت التطبيق كاملاً دون اتصال بالإنترنت الآن عبر المتصفح بالخطوات أدناه، أو بناء APEX.apk وتفعيله للتحميل المباشر.'
-                : 'Direct APK download activates once APEX.apk is built (via GitHub Actions or Android Studio) and hosted. Meanwhile, you can install the full offline standalone app right now using the browser steps below.'}
+                ? 'لا يمكن لهذه الصفحة تنزيل ملف APK تلقائياً إلا بعد بنائه عبر GitHub Actions (أو Android Studio) وإرفاقه. يمكنك تثبيت التطبيق كاملاً دون اتصال بالإنترنت الآن عبر المتصفح بالخطوات أدناه، أو بناء FORM.apk وتفعيله للتحميل المباشر.'
+                : 'Direct APK download activates once FORM.apk is built (via GitHub Actions or Android Studio) and hosted. Meanwhile, you can install the full offline standalone app right now using the browser steps below.'}
             </p>
           </div>
         )}
@@ -227,10 +227,10 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
         )}
 
         {/* Quick Share + QR Code Card for Instant Mobile Opening */}
-        <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row items-center gap-4">
+        <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row items-center gap-4">
           <AppQRCode
             url={shareUrl}
-            alt={isAr ? 'رمز QR لفتح وتثبيت تطبيق APEX' : 'QR code to open and install APEX'}
+            alt={isAr ? 'رمز QR لفتح وتثبيت تطبيق FORM' : 'QR code to open and install FORM'}
           />
           <div className="flex-1 space-y-2.5 text-center sm:text-start">
             <p className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
@@ -284,7 +284,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
 
         {/* Ultra-simple device steps */}
         {!isInstalled && (
-          <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs text-neutral-700 dark:text-neutral-300">
+          <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs text-neutral-700 dark:text-neutral-300">
             <p className="font-bold text-neutral-900 dark:text-neutral-100">
               {isIOS
                 ? isAr
@@ -338,8 +338,8 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
                 </li>
                 <li>
                   {isAr
-                    ? 'اختر «تثبيت APEX» ليفتح كتطبيق مستقل دون اتصال بالإنترنت.'
-                    : 'Click "Install APEX" to run as a standalone offline app.'}
+                    ? 'اختر «تثبيت FORM» ليفتح كتطبيق مستقل دون اتصال بالإنترنت.'
+                    : 'Click "Install FORM" to run as a standalone offline app.'}
                 </li>
               </ol>
             )}
@@ -431,7 +431,7 @@ export const SmartInstallBanner: React.FC = () => {
     if (isInstallable) {
       const ok = await install();
       if (ok) {
-        showToast(isAr ? 'تم تثبيت تطبيق APEX بنجاح!' : 'APEX app installed successfully!');
+        showToast(isAr ? 'تم تثبيت تطبيق FORM بنجاح!' : 'FORM app installed successfully!');
         return;
       }
     }
@@ -440,14 +440,14 @@ export const SmartInstallBanner: React.FC = () => {
 
   return (
     <>
-      <div className="mb-5 rounded-2xl bg-white dark:bg-[#121417] border border-emerald-500/35 p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="mb-5 rounded-2xl bg-white dark:bg-[#17171A] border border-emerald-500/35 p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <Download className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <p className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100">
-              {isAr ? 'حمّل تطبيق APEX على جهازك للعمل دون إنترنت' : 'Get the APEX App on Your Device'}
+              {isAr ? 'حمّل تطبيق FORM على جهازك للعمل دون إنترنت' : 'Get the FORM App on Your Device'}
             </p>
             <p className="text-[11px] text-neutral-600 dark:text-neutral-400 truncate sm:whitespace-normal">
               {isAr
@@ -461,7 +461,7 @@ export const SmartInstallBanner: React.FC = () => {
           {apkAvailable && apkDownloadUrl && !isIOS && (
             <a
               href={apkDownloadUrl}
-              download="APEX.apk"
+              download="FORM.apk"
               className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
@@ -551,7 +551,7 @@ export const OfflineAppCard: React.FC = () => {
   };
 
   return (
-    <section className="bg-white dark:bg-[#121417] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 space-y-4">
+    <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold flex items-center gap-2">
@@ -560,8 +560,8 @@ export const OfflineAppCard: React.FC = () => {
           </h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
             {isAr
-              ? 'ثبّت APEX على الهاتف أو شارك رابط التحميل ورمز QR مع المتدربين للعمل دون اتصال بالإنترنت بالكامل.'
-              : 'Install APEX on any device or share the QR code & link with athletes for full offline training.'}
+              ? 'ثبّت FORM على الهاتف أو شارك رابط التحميل ورمز QR مع المتدربين للعمل دون اتصال بالإنترنت بالكامل.'
+              : 'Install FORM on any device or share the QR code & link with athletes for full offline training.'}
           </p>
         </div>
         {!isInstalled && (
@@ -572,7 +572,7 @@ export const OfflineAppCard: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-1">
+        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-1">
           <span className="text-[11px] text-neutral-500 block">
             {isAr ? 'وضع التشغيل' : 'App Mode'}
           </span>
@@ -591,7 +591,7 @@ export const OfflineAppCard: React.FC = () => {
           </span>
         </div>
 
-        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-1">
+        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-1">
           <span className="text-[11px] text-neutral-500 block">
             {isAr ? 'محرك العمل دون اتصال' : 'Offline Cache Engine'}
           </span>
@@ -606,7 +606,7 @@ export const OfflineAppCard: React.FC = () => {
           </span>
         </div>
 
-        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#090A0B] border border-neutral-200 dark:border-neutral-800 space-y-1">
+        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-1">
           <span className="text-[11px] text-neutral-500 block">
             {isAr ? 'الاتصال وقاعدة البيانات' : 'Network & Sync DB'}
           </span>
@@ -634,7 +634,7 @@ export const OfflineAppCard: React.FC = () => {
         {apkAvailable && apkDownloadUrl && !isNativeApp && (
           <a
             href={apkDownloadUrl}
-            download="APEX.apk"
+            download="FORM.apk"
             className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2"
           >
             <Download className="w-3.5 h-3.5" />
