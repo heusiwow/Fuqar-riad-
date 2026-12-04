@@ -3,11 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
+  Archive,
   ArrowRightLeft,
+  Bell,
   Check,
   CheckCircle2,
   ClipboardCheck,
   Copy,
+  CreditCard,
   Dumbbell,
   Edit3,
   FileDown,
@@ -19,6 +22,7 @@ import {
   Printer,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   Settings2,
@@ -34,17 +38,22 @@ import { useApp } from '../../context/AppContext';
 import { DIFFICULTY_LABELS, tLabel } from '../../i18n/translations';
 import {
   deleteCoachGroup,
+  deleteCoachingLink,
   ensureOrGetCoachCode,
   fetchLinkedAthleteData,
   generateSafeId,
   saveCoachGroup,
+  sendAthleteCoachReminder,
   sendCoachMessage,
+  sendSubscriptionExpiryAlert,
   updateCoachCodeConfig,
+  updateCoachingLink,
 } from '../../services/firestoreService';
-import { CoachAssignment, CoachingLink } from '../../types/ironlog';
-import { evaluateSubscriptionExpiry, getLocalDateKey } from '../../utils/calculations';
+import { CoachAssignment, CoachingLink, DifficultyLevel, GymSubscriptionRecord } from '../../types/ironlog';
+import { describeWorkoutMuscles, evaluateSubscriptionExpiry, getLocalDateKey } from '../../utils/calculations';
 import { formatAppError } from '../../utils/errorMessages';
 import { exportCoachQrPosterPdf } from '../../utils/pdfExport';
+import { NumericInput } from '../common/NumericInput';
 import { AthleteProgressModal } from './AthleteProgressModal';
 import { CoachTeamView } from './CoachTeamView';
 import { CustomCourseModal } from './CustomCourseModal';
@@ -63,6 +72,7 @@ export const CoachDashboardView: React.FC = () => {
     coachPermissions,
     language,
     t,
+    allExercises,
     coachGroups,
     coachRoster,
     coachTeamMembers,
@@ -140,6 +150,30 @@ export const CoachDashboardView: React.FC = () => {
   const [annGroupId, setAnnGroupId] = useState('all');
   const [sendingAnn, setSendingAnn] = useState(false);
 
+  // Per-card Delete & Bulk Pending Cleanup
+  const [confirmDeleteCardId, setConfirmDeleteCardId] = useState<string | null>(null);
+  const [deletingCardId, setDeletingCardId] = useState<string | null>(null);
+  const [confirmClearPending, setConfirmClearPending] = useState(false);
+  const [clearingPending, setClearingPending] = useState(false);
+
+  // Quick Edit Athlete Modal
+  const [quickEditLink, setQuickEditLink] = useState<CoachingLink | null>(null);
+  const [qeName, setQeName] = useState('');
+  const [qePhone, setQePhone] = useState('');
+  const [qeGroupId, setQeGroupId] = useState('');
+  const [qeLevel, setQeLevel] = useState<DifficultyLevel>('intermediate');
+  const [qeWeeklyTarget, setQeWeeklyTarget] = useState(4);
+  const [qeGoalSummary, setQeGoalSummary] = useState('');
+  const [qePrivateNotes, setQePrivateNotes] = useState('');
+  const [qeNeedsAttention, setQeNeedsAttention] = useState(false);
+  const [savingQuickEdit, setSavingQuickEdit] = useState(false);
+
+  // Quick Reminder Modal (Today's Workout / Subscription / Custom)
+  const [reminderTarget, setReminderTarget] = useState<CoachingLink | null>(null);
+  const [remMode, setRemMode] = useState<'workout' | 'subscription' | 'custom'>('workout');
+  const [remCustomText, setRemCustomText] = useState('');
+  const [sendingRem, setSendingRem] = useState(false);
+
   const [nowMs] = useState(() => Date.now());
   const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
 
@@ -206,6 +240,25 @@ export const CoachDashboardView: React.FC = () => {
     }
     return map;
   }, [coachMessages, firebaseUser?.uid]);
+
+  const subscriptionByLinkOrUid = useMemo(() => {
+    const todayKey = getLocalDateKey();
+    const byLink = new Map<string, { sub: GymSubscriptionRecord; info: ReturnType<typeof evaluateSubscriptionExpiry> }>();
+    const byUid = new Map<string, { sub: GymSubscriptionRecord; info: ReturnType<typeof evaluateSubscriptionExpiry> }>();
+    for (const sub of gymSubscriptions) {
+      if (sub.status === 'cancelled') continue;
+      const entry = { sub, info: evaluateSubscriptionExpiry(sub, todayKey) };
+      if (sub.linkId) {
+        const prev = byLink.get(sub.linkId);
+        if (!prev || sub.endDate > prev.sub.endDate) byLink.set(sub.linkId, entry);
+      }
+      if (sub.athleteUid) {
+        const prev = byUid.get(sub.athleteUid);
+        if (!prev || sub.endDate > prev.sub.endDate) byUid.set(sub.athleteUid, entry);
+      }
+    }
+    return { byLink, byUid };
+  }, [gymSubscriptions]);
 
   const getJoinUrl = (code: string) => {
     if (typeof window === 'undefined') return `?join=${code}`;
@@ -588,6 +641,204 @@ export const CoachDashboardView: React.FC = () => {
     }
   };
 
+  const handleDeleteCardLink = async (link: CoachingLink) => {
+    setDeletingCardId(link.id);
+    try {
+      await deleteCoachingLink(link.id);
+      if (inspectLink?.id === link.id) setInspectLink(null);
+      if (customCourseTarget?.id === link.id) setCustomCourseTarget(null);
+      setConfirmDeleteCardId(null);
+      showToast(isAr ? `تم حذف «${link.athleteName}» من القائمة` : `Removed ${link.athleteName}`);
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setDeletingCardId(null);
+    }
+  };
+
+  const handleClearAllPending = async () => {
+    const pendingList = coachRoster.filter((l) => l.status === 'pending' && !l.athleteUid);
+    if (pendingList.length === 0) {
+      setConfirmClearPending(false);
+      return;
+    }
+    setClearingPending(true);
+    try {
+      await Promise.all(pendingList.map((l) => deleteCoachingLink(l.id)));
+      setConfirmClearPending(false);
+      showToast(
+        isAr
+          ? `تم حذف ${pendingList.length} دعوة بانتظار الربط`
+          : `Removed ${pendingList.length} pending invite${pendingList.length === 1 ? '' : 's'}`
+      );
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setClearingPending(false);
+    }
+  };
+
+  const openQuickEditModal = (link: CoachingLink) => {
+    setQuickEditLink(link);
+    setQeName(link.athleteName || '');
+    setQePhone(link.athletePhone || '');
+    setQeGroupId(link.groupId || '');
+    setQeLevel(link.experienceLevel || 'intermediate');
+    setQeWeeklyTarget(link.weeklyTarget || 4);
+    setQeGoalSummary(link.goalSummary || '');
+    setQePrivateNotes(link.privateNotes || '');
+    setQeNeedsAttention(Boolean(link.needsAttention));
+  };
+
+  const handleSaveQuickEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickEditLink) return;
+    setSavingQuickEdit(true);
+    try {
+      const updates: Partial<CoachingLink> = {
+        athleteName: qeName.trim() || quickEditLink.athleteName,
+        athletePhone: qePhone.trim(),
+        groupId: qeGroupId,
+        experienceLevel: qeLevel,
+        weeklyTarget: Math.max(1, Math.min(14, Math.round(qeWeeklyTarget || 4))),
+        goalSummary: qeGoalSummary.trim(),
+        privateNotes: qePrivateNotes.trim(),
+        needsAttention: qeNeedsAttention,
+      };
+      await updateCoachingLink(quickEditLink.id, updates);
+      if (inspectLink?.id === quickEditLink.id) {
+        setInspectLink({ ...inspectLink, ...updates });
+      }
+      setQuickEditLink(null);
+      showToast(t.common.savedSuccess);
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setSavingQuickEdit(false);
+    }
+  };
+
+  const handleToggleArchiveCard = async (link: CoachingLink) => {
+    const nextStatus: CoachingLink['status'] =
+      link.status === 'archived' ? (link.athleteUid ? 'active' : 'pending') : 'archived';
+    try {
+      await updateCoachingLink(link.id, { status: nextStatus });
+      if (inspectLink?.id === link.id) {
+        setInspectLink({ ...inspectLink, status: nextStatus });
+      }
+      showToast(t.common.savedSuccess);
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    }
+  };
+
+  const openQuickReminderModal = (link: CoachingLink) => {
+    setReminderTarget(link);
+    setRemMode('workout');
+    setRemCustomText('');
+  };
+
+  const handleSendQuickReminder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !reminderTarget?.athleteUid) return;
+    const coachDisplay = profile?.displayName || (isAr ? 'الكابتن' : 'Coach');
+    const bundle = athleteBundles[reminderTarget.athleteUid];
+    const latestAsgn = latestAssignmentByAthlete.get(reminderTarget.athleteUid);
+    const todayInfo = resolveAthleteTodayStatus(bundle, latestAsgn);
+    const subMatch =
+      subscriptionByLinkOrUid.byLink.get(reminderTarget.id) ||
+      subscriptionByLinkOrUid.byUid.get(reminderTarget.athleteUid);
+
+    setSendingRem(true);
+    try {
+      if (remMode === 'subscription' && subMatch) {
+        await sendSubscriptionExpiryAlert(firebaseUser.uid, coachDisplay, subMatch.sub);
+      } else if (remMode === 'subscription') {
+        await sendAthleteCoachReminder({
+          coachId: firebaseUser.uid,
+          coachName: coachDisplay,
+          athleteUid: reminderTarget.athleteUid,
+          type: 'subscription_alert',
+          titleAr: 'تنبيه بخصوص اشتراك القاعة',
+          titleEn: 'Gym Subscription Reminder',
+          messageAr: `الكابتن ${coachDisplay}: يُرجى مراجعة حالة اشتراكك في القاعة والتواصل للتجديد عند الحاجة.`,
+          messageEn: `Coach ${coachDisplay}: please check your gym subscription status and renew if needed.`,
+        });
+      } else if (remMode === 'workout') {
+        const wName = todayInfo.todayWorkout?.name || todayInfo.todaySchedule?.workoutName;
+        const muscles = todayInfo.todayWorkout
+          ? describeWorkoutMuscles(todayInfo.todayWorkout.exercises, allExercises)
+          : null;
+        if (todayInfo.hasScheduledToday && wName) {
+          const muscleSuffixAr = muscles?.labelAr ? ` — العضلات المستهدفة: ${muscles.labelAr}` : '';
+          const muscleSuffixEn = muscles?.labelEn ? ` — Target muscles: ${muscles.labelEn}` : '';
+          const countSuffixAr = muscles?.exerciseCount ? ` (${muscles.exerciseCount} تمارين)` : '';
+          const countSuffixEn = muscles?.exerciseCount ? ` (${muscles.exerciseCount} exercises)` : '';
+          await sendAthleteCoachReminder({
+            coachId: firebaseUser.uid,
+            coachName: coachDisplay,
+            athleteUid: reminderTarget.athleteUid,
+            type: 'scheduled_workout',
+            titleAr: `تذكير تمرين اليوم: ${wName}`,
+            titleEn: `Today's Workout: ${wName}`,
+            messageAr: `الكابتن ${coachDisplay}: جدولك اليوم هو «${wName}»${muscleSuffixAr}${countSuffixAr}. جاهز نبدأ؟`,
+            messageEn: `Coach ${coachDisplay}: today's session is "${wName}"${muscleSuffixEn}${countSuffixEn}. Ready to train?`,
+          });
+        } else if (todayInfo.isRestDayToday) {
+          await sendAthleteCoachReminder({
+            coachId: firebaseUser.uid,
+            coachName: coachDisplay,
+            athleteUid: reminderTarget.athleteUid,
+            type: 'scheduled_workout',
+            titleAr: 'جدول اليوم: يوم راحة واستشفاء',
+            titleEn: "Today's Schedule: Rest & Recovery",
+            messageAr: `الكابتن ${coachDisplay}: اليوم مخصص للراحة والاستشفاء العضلي حسب جدولك.`,
+            messageEn: `Coach ${coachDisplay}: today is your scheduled rest & recovery day.`,
+          });
+        } else {
+          await sendAthleteCoachReminder({
+            coachId: firebaseUser.uid,
+            coachName: coachDisplay,
+            athleteUid: reminderTarget.athleteUid,
+            type: 'checkin_reminder',
+            titleAr: 'تذكير بالتمرين والمتابعة',
+            titleEn: 'Training Check-In Reminder',
+            messageAr: `الكابتن ${coachDisplay} يذكّرك بتسجيل تمرينك اليوم والالتزام بالجدول.`,
+            messageEn: `Coach ${coachDisplay}: remember to log your workout today and stay on track.`,
+          });
+        }
+      } else {
+        const cleanMsg = remCustomText.trim();
+        if (!cleanMsg) {
+          setSendingRem(false);
+          return;
+        }
+        await sendAthleteCoachReminder({
+          coachId: firebaseUser.uid,
+          coachName: coachDisplay,
+          athleteUid: reminderTarget.athleteUid,
+          type: 'checkin_reminder',
+          titleAr: `رسالة وتذكير من ${coachDisplay}`,
+          titleEn: `Reminder from ${coachDisplay}`,
+          messageAr: cleanMsg,
+          messageEn: cleanMsg,
+          chatText: cleanMsg,
+        });
+      }
+      setReminderTarget(null);
+      setRemCustomText('');
+      showToast(
+        isAr
+          ? `تم إرسال التنبيه إلى ${reminderTarget.athleteName}`
+          : `Reminder sent to ${reminderTarget.athleteName}`
+      );
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setSendingRem(false);
+    }
+  };
+
   const permissionBadgeLabel =
     coachPermissions.mode === 'coach_only'
       ? isAr
@@ -903,29 +1154,64 @@ export const CoachDashboardView: React.FC = () => {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
-            {(
-              [
-                ['all', `${t.apex.statusAll} (${teamStats.total})`],
-                ['active', `${t.apex.statusActive} (${teamStats.activeCount})`],
-                ['pending', `${t.apex.statusPending} (${teamStats.pendingCount})`],
-                ['attention', `${t.apex.needsAttention} (${teamStats.attentionCount})`],
-                ['archived', `${t.apex.statusArchived} (${teamStats.archivedCount})`],
-              ] as [RosterStatusFilter, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setStatusFilter(key)}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  statusFilter === key
-                    ? 'bg-emerald-600 text-white'
-                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            {coachPermissions.manageAthletes && teamStats.pendingCount > 0 && (
+              confirmClearPending ? (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-500/10 border border-rose-500/35">
+                  <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-300">
+                    {isAr ? `حذف ${teamStats.pendingCount} معلّق؟` : `Delete ${teamStats.pendingCount} pending?`}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={clearingPending}
+                    onClick={() => void handleClearAllPending()}
+                    className="min-h-[30px] px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold cursor-pointer"
+                  >
+                    {clearingPending ? '...' : t.common.delete}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearPending(false)}
+                    className="min-h-[30px] px-2 rounded-lg text-[11px] text-neutral-600 dark:text-neutral-300 cursor-pointer"
+                  >
+                    {t.common.cancel}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearPending(true)}
+                  className="min-h-[36px] px-3 rounded-xl border border-rose-500/35 bg-rose-500/8 hover:bg-rose-500/15 text-rose-600 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {isAr ? `حذف المعلّقين (${teamStats.pendingCount})` : `Clear Pending (${teamStats.pendingCount})`}
+                </button>
+              )
+            )}
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800">
+              {(
+                [
+                  ['all', `${t.apex.statusAll} (${teamStats.total})`],
+                  ['active', `${t.apex.statusActive} (${teamStats.activeCount})`],
+                  ['pending', `${t.apex.statusPending} (${teamStats.pendingCount})`],
+                  ['attention', `${t.apex.needsAttention} (${teamStats.attentionCount})`],
+                  ['archived', `${t.apex.statusArchived} (${teamStats.archivedCount})`],
+                ] as [RosterStatusFilter, string][]
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setStatusFilter(key)}
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    statusFilter === key
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -1072,6 +1358,12 @@ export const CoachDashboardView: React.FC = () => {
             const todayInfo = resolveAthleteTodayStatus(bundle, latestAsgn);
             const activeCourseTitle =
               todayInfo.activeProgram?.name || link.assignedProgramName || '';
+            const todayMuscles = todayInfo.todayWorkout
+              ? describeWorkoutMuscles(todayInfo.todayWorkout.exercises, allExercises)
+              : null;
+            const subMatch =
+              subscriptionByLinkOrUid.byLink.get(link.id) ||
+              (link.athleteUid ? subscriptionByLinkOrUid.byUid.get(link.athleteUid) : undefined);
 
             return (
               <div
@@ -1129,29 +1421,83 @@ export const CoachDashboardView: React.FC = () => {
                       )}
                     </div>
 
-                    {coachPermissions.manageQr && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {coachPermissions.manageQr && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => copyCode(link.inviteCode)}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                            title={language === 'ar' ? 'نسخ الرمز' : 'Copy Code'}
+                          >
+                            <span>{link.inviteCode}</span>
+                            <Copy className="w-3 h-3 text-neutral-400" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setQrLink(link)}
+                            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500 cursor-pointer"
+                            title={t.apex.coachInviteQrLinkBtn}
+                            aria-label={t.apex.coachInviteQrLinkBtn}
+                          >
+                            <QrCode className="w-3.5 h-3.5 text-emerald-500" />
+                          </button>
+                        </>
+                      )}
+                      {coachPermissions.manageAthletes && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openQuickEditModal(link)}
+                            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500 text-neutral-600 dark:text-neutral-300 cursor-pointer"
+                            title={t.apex.editAthleteInfo}
+                            aria-label={t.apex.editAthleteInfo}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDeleteCardId((prev) => (prev === link.id ? null : link.id))
+                            }
+                            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 hover:border-rose-500/50 hover:text-rose-500 text-neutral-500 cursor-pointer"
+                            title={t.common.delete}
+                            aria-label={t.common.delete}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Inline 2-step Delete Confirmation */}
+                  {confirmDeleteCardId === link.id && (
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-rose-700 dark:text-rose-300">
+                        {isAr
+                          ? `حذف «${link.athleteName}» نهائياً من قائمة المدرب؟`
+                          : `Delete "${link.athleteName}" from your roster?`}
+                      </span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => copyCode(link.inviteCode)}
-                          className="min-h-[34px] px-2.5 rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
-                          title={language === 'ar' ? 'نسخ الرمز' : 'Copy Code'}
+                          disabled={deletingCardId === link.id}
+                          onClick={() => void handleDeleteCardLink(link)}
+                          className="min-h-[32px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
                         >
-                          <span>{link.inviteCode}</span>
-                          <Copy className="w-3 h-3 text-neutral-400" />
+                          {deletingCardId === link.id ? '...' : t.common.delete}
                         </button>
                         <button
                           type="button"
-                          onClick={() => setQrLink(link)}
-                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 hover:border-emerald-500 cursor-pointer"
-                          title={t.apex.coachInviteQrLinkBtn}
-                          aria-label={t.apex.coachInviteQrLinkBtn}
+                          onClick={() => setConfirmDeleteCardId(null)}
+                          className="min-h-[32px] px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 cursor-pointer"
                         >
-                          <QrCode className="w-3.5 h-3.5 text-emerald-500" />
+                          {t.common.cancel}
                         </button>
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
                   {/* Active Course + Today's Scheduled vs Completed Preview */}
                   {link.status === 'active' && link.athleteUid ? (
@@ -1200,6 +1546,9 @@ export const CoachDashboardView: React.FC = () => {
                           <p className="text-[11px] font-medium text-neutral-700 dark:text-neutral-300">
                             {t.apex.coachTodayScheduled}:{' '}
                             {todayInfo.todayWorkout?.name || todayInfo.todaySchedule?.workoutName}
+                            {todayMuscles && (isAr ? todayMuscles.labelAr : todayMuscles.labelEn)
+                              ? ` · (${isAr ? todayMuscles.labelAr : todayMuscles.labelEn})`
+                              : ''}
                           </p>
                           {todayInfo.todayWorkout && todayInfo.todayWorkout.exercises.length > 0 && (
                             <p className="text-[11px] text-neutral-500 truncate">
@@ -1218,10 +1567,62 @@ export const CoachDashboardView: React.FC = () => {
                       )}
                     </div>
                   ) : (
-                    <div className="p-3 rounded-xl bg-amber-500/8 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300">
-                      {language === 'ar'
-                        ? 'بانتظار قبول اللاعب للدعوة عبر الباركود أو رابط الربط المباشر.'
-                        : 'Pending athlete connection via QR barcode or direct invite link.'}
+                    <div className="p-3 rounded-xl bg-amber-500/8 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-300">
+                      <span>
+                        {link.status === 'archived'
+                          ? isAr
+                            ? 'هذا الملف مؤرشف حالياً. يمكنك استعادته أو حذفه نهائياً.'
+                            : 'This athlete link is archived. You can restore or permanently delete it.'
+                          : isAr
+                            ? 'بانتظار قبول اللاعب للدعوة عبر الباركود أو رابط الربط المباشر.'
+                            : 'Pending athlete connection via QR barcode or direct invite link.'}
+                      </span>
+                      {link.assignedProgramName && (
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                          {link.assignedProgramName}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Linked Gym Subscription Live Status */}
+                  {subMatch && (
+                    <div
+                      className={`px-3 py-2 rounded-xl border text-[11px] flex flex-wrap items-center justify-between gap-2 ${
+                        subMatch.info.state === 'expired'
+                          ? 'bg-rose-500/8 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                          : subMatch.info.state === 'expiring_soon'
+                            ? 'bg-amber-500/10 border-amber-500/35 text-amber-800 dark:text-amber-300'
+                            : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-medium truncate">
+                        <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{subMatch.sub.tierName}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums font-semibold">
+                          {subMatch.info.state === 'expired'
+                            ? isAr
+                              ? `منتهي (${subMatch.sub.endDate})`
+                              : `Expired (${subMatch.sub.endDate})`
+                            : subMatch.info.daysLeft === 0
+                              ? isAr
+                                ? 'ينتهي اليوم'
+                                : 'Expires today'
+                              : isAr
+                                ? `متبقي ${subMatch.info.daysLeft} يوم`
+                                : `${subMatch.info.daysLeft}d left`}
+                        </span>
+                      </span>
+                      {coachPermissions.manageFinance && (
+                        <button
+                          type="button"
+                          onClick={() => setCoachTab('accounts')}
+                          className="font-semibold underline cursor-pointer shrink-0"
+                        >
+                          {isAr ? 'الاشتراكات' : 'Accounts'}
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -1270,7 +1671,11 @@ export const CoachDashboardView: React.FC = () => {
                       className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
-                      {t.apex.coachCustomCourseBtn}
+                      {activeCourseTitle
+                        ? isAr
+                          ? 'تعديل / إرسال كورس'
+                          : 'Edit / Send Course'
+                        : t.apex.coachCustomCourseBtn}
                     </button>
                   )}
 
@@ -1295,19 +1700,31 @@ export const CoachDashboardView: React.FC = () => {
                   </button>
 
                   {link.athleteUid && (
-                    <button
-                      type="button"
-                      onClick={() => openCoachChat(link.athleteUid)}
-                      className="min-h-[40px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" />
-                      <span>{t.nav.messaging}</span>
-                      {unreadCount > 0 && (
-                        <span className="font-mono font-bold text-emerald-500 tabular-nums">
-                          ({unreadCount})
-                        </span>
-                      )}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openQuickReminderModal(link)}
+                        className="min-h-[40px] px-3 rounded-xl border border-amber-500/40 bg-amber-500/8 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        title={isAr ? 'إرسال تذكير أو تنبيه للاعب' : 'Send Reminder'}
+                      >
+                        <Bell className="w-3.5 h-3.5" />
+                        <span>{isAr ? 'تنبيه' : 'Notify'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openCoachChat(link.athleteUid)}
+                        className="min-h-[40px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>{t.nav.messaging}</span>
+                        {unreadCount > 0 && (
+                          <span className="font-mono font-bold text-emerald-500 tabular-nums">
+                            ({unreadCount})
+                          </span>
+                        )}
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -1662,6 +2079,18 @@ export const CoachDashboardView: React.FC = () => {
       {coachPermissions.manageCourses && customCourseTarget && (
         <CustomCourseModal
           link={customCourseTarget}
+          existingAssignment={
+            customCourseTarget.athleteUid
+              ? latestAssignmentByAthlete.get(customCourseTarget.athleteUid) ?? null
+              : coachAssignments.find(
+                  (a) => a.linkId === customCourseTarget.id && a.status !== 'archived'
+                ) ?? null
+          }
+          athleteBundle={
+            customCourseTarget.athleteUid
+              ? athleteBundles[customCourseTarget.athleteUid] ?? null
+              : null
+          }
           onClose={() => setCustomCourseTarget(null)}
           onAssigned={(assignedLink, assignedName) => {
             if (inspectLink?.id === assignedLink.id) {
@@ -1676,6 +2105,284 @@ export const CoachDashboardView: React.FC = () => {
             }
           }}
         />
+      )}
+
+      {/* Quick Edit Athlete Modal */}
+      {quickEditLink && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setQuickEditLink(null)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold">{t.apex.editAthleteInfo}</h3>
+                <p className="text-xs font-mono text-neutral-500">{quickEditLink.inviteCode}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickEditLink(null)}
+                className="p-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                aria-label={t.common.close}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveQuickEdit} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] text-neutral-500">{t.profile.displayName}</label>
+                  <input
+                    type="text"
+                    required
+                    value={qeName}
+                    onChange={(e) => setQeName(e.target.value)}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-neutral-500">
+                    {isAr ? 'رقم الهاتف' : 'Phone'}
+                  </label>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    value={qePhone}
+                    onChange={(e) => setQePhone(e.target.value)}
+                    placeholder="0770..."
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] text-neutral-500">
+                    {isAr ? 'المجموعة' : 'Squad'}
+                  </label>
+                  <select
+                    value={qeGroupId}
+                    onChange={(e) => setQeGroupId(e.target.value)}
+                    className="w-full min-h-[40px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  >
+                    <option value="">{isAr ? 'بدون مجموعة' : 'No squad'}</option>
+                    {coachGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-neutral-500">{t.programs.level}</label>
+                  <select
+                    value={qeLevel}
+                    onChange={(e) => setQeLevel(e.target.value as DifficultyLevel)}
+                    className="w-full min-h-[40px] px-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  >
+                    {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map((lv) => (
+                      <option key={lv} value={lv}>
+                        {tLabel(DIFFICULTY_LABELS[lv], language)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-neutral-500">{t.profile.weeklyFreq}</label>
+                  <NumericInput
+                    min={1}
+                    max={14}
+                    fallbackValue={4}
+                    value={qeWeeklyTarget}
+                    onChange={setQeWeeklyTarget}
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] text-neutral-500">
+                  {isAr ? 'الهدف التدريبي' : 'Goal Summary'}
+                </label>
+                <input
+                  type="text"
+                  value={qeGoalSummary}
+                  onChange={(e) => setQeGoalSummary(e.target.value)}
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] text-neutral-500">{t.apex.privateCoachNotes}</label>
+                <textarea
+                  rows={2}
+                  value={qePrivateNotes}
+                  onChange={(e) => setQePrivateNotes(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={qeNeedsAttention}
+                    onChange={(e) => setQeNeedsAttention(e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  {t.apex.needsAttention}
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleToggleArchiveCard(quickEditLink);
+                    setQuickEditLink(null);
+                  }}
+                  className="min-h-[34px] px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {quickEditLink.status === 'archived' ? (
+                    <>
+                      <RotateCcw className="w-3.5 h-3.5 text-emerald-500" />
+                      {t.apex.restoreLinkBtn}
+                    </>
+                  ) : (
+                    <>
+                      <Archive className="w-3.5 h-3.5" />
+                      {t.apex.archiveLinkBtn}
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingQuickEdit}
+                className="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+              >
+                {savingQuickEdit ? t.common.loading : t.common.save}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Reminder Modal (Today's Workout / Subscription / Custom) */}
+      {reminderTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setReminderTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-amber-500" />
+                  {isAr ? 'إرسال تنبيه مباشر للاعب' : 'Send Direct Athlete Reminder'}
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">{reminderTarget.athleteName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReminderTarget(null)}
+                className="p-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                aria-label={t.common.close}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendQuickReminder} className="space-y-3">
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRemMode('workout')}
+                  className={`p-3 rounded-xl border text-start text-xs space-y-0.5 cursor-pointer transition-colors ${
+                    remMode === 'workout'
+                      ? 'bg-emerald-500/10 border-emerald-500 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800'
+                  }`}
+                >
+                  <p className="font-bold">
+                    {isAr ? 'تذكير بتمرين اليوم والعضلات المستهدفة' : "Today's Workout & Target Muscles"}
+                  </p>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    {isAr
+                      ? 'يرسل للاعب اسم حصته اليوم والعضلات المقررة في جدوله.'
+                      : 'Notifies athlete of today’s workout name and targeted muscle groups.'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRemMode('subscription')}
+                  className={`p-3 rounded-xl border text-start text-xs space-y-0.5 cursor-pointer transition-colors ${
+                    remMode === 'subscription'
+                      ? 'bg-amber-500/12 border-amber-500 text-amber-900 dark:text-amber-200'
+                      : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800'
+                  }`}
+                >
+                  <p className="font-bold">
+                    {isAr ? 'تنبيه بخصوص اشتراك القاعة' : 'Gym Subscription Expiry Alert'}
+                  </p>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    {isAr
+                      ? 'يرسل تنبيهاً رسمياً بحالة الاشتراك وتاريخ الانتهاء.'
+                      : 'Sends subscription status and expiry reminder to athlete.'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRemMode('custom')}
+                  className={`p-3 rounded-xl border text-start text-xs space-y-0.5 cursor-pointer transition-colors ${
+                    remMode === 'custom'
+                      ? 'bg-emerald-500/10 border-emerald-500 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800'
+                  }`}
+                >
+                  <p className="font-bold">{isAr ? 'رسالة تنبيه مخصصة' : 'Custom Reminder'}</p>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    {isAr
+                      ? 'اكتب أي تنبيه أو توجيه سريع يظهر في إشعارات اللاعب ومحادثته.'
+                      : 'Write a custom alert delivered to athlete notifications and chat.'}
+                  </p>
+                </button>
+              </div>
+
+              {remMode === 'custom' && (
+                <textarea
+                  rows={3}
+                  required
+                  value={remCustomText}
+                  onChange={(e) => setRemCustomText(e.target.value)}
+                  placeholder={
+                    isAr
+                      ? 'اكتب نص التنبيه للاعب (مثال: لا تنسَ تمرين الأرجل اليوم الساعة 6)...'
+                      : 'Write reminder message...'
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
+                />
+              )}
+
+              <button
+                type="submit"
+                disabled={sendingRem}
+                className="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                {sendingRem ? t.common.loading : isAr ? 'إرسال التنبيه الآن' : 'Send Alert Now'}
+              </button>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -1,8 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { Camera, ImagePlus, QrCode, RefreshCw, X } from 'lucide-react';
+import { Camera, ImagePlus, QrCode, RefreshCw, SwitchCamera, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { claimCoachInviteCode, extractJoinCodeFromInput } from '../../services/firestoreService';
+import {
+  acquireCameraStream,
+  CameraFacingMode,
+  describeCameraError,
+  listCameraDevices,
+} from '../../utils/camera';
 import { formatAppError } from '../../utils/errorMessages';
 
 interface QrScannerModalProps {
@@ -20,13 +26,17 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
   const rafRef = useRef<number | null>(null);
   const claimingRef = useRef(false);
   const mountedRef = useRef(true);
+  const startTokenRef = useRef(0);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [facingMode, setFacingMode] = useState<CameraFacingMode>('environment');
+  const [canSwitchCamera, setCanSwitchCamera] = useState(false);
   const [manualCode, setManualCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const stopCamera = () => {
+    startTokenRef.current += 1;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -34,6 +44,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
+    }
+    if (videoRef.current && videoRef.current.srcObject) {
+      videoRef.current.srcObject = null;
     }
     if (mountedRef.current) {
       setCameraActive(false);
@@ -70,49 +83,64 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
     }
   };
 
-  const startCamera = async () => {
+  const startCamera = async (targetFacing: CameraFacingMode = facingMode) => {
+    stopCamera();
+    const myToken = ++startTokenRef.current;
     setCameraError(null);
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError(
-        isAr
-          ? 'الكاميرا غير مدعومة في هذا المتصفح، يمكنك رفع صورة الباركود أو إدخال الرمز يدوياً.'
-          : 'Camera is unavailable here. You can upload a QR image or enter the code manually.'
-      );
-      return;
-    }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false,
-      });
-      if (!mountedRef.current || !videoRef.current) {
+      const stream = await acquireCameraStream(targetFacing);
+      if (!mountedRef.current || myToken !== startTokenRef.current || !videoRef.current) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
+
       streamRef.current = stream;
       const video = videoRef.current;
       video.srcObject = stream;
-      await video.play();
-      if (!mountedRef.current) {
+      video.setAttribute('playsinline', 'true');
+      video.muted = true;
+      await video.play().catch(() => {});
+
+      if (!mountedRef.current || myToken !== startTokenRef.current) {
         stopCamera();
         return;
       }
+
       setCameraActive(true);
+      void listCameraDevices().then((devices) => {
+        if (mountedRef.current && devices.length > 1) {
+          setCanSwitchCamera(true);
+        }
+      });
 
       const scanFrame = () => {
-        if (!mountedRef.current || !videoRef.current || !canvasRef.current || claimingRef.current) return;
+        if (
+          !mountedRef.current ||
+          myToken !== startTokenRef.current ||
+          !videoRef.current ||
+          !canvasRef.current ||
+          claimingRef.current
+        ) {
+          return;
+        }
         const v = videoRef.current;
         if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+          const maxDim = 720;
+          const scale = Math.min(1, maxDim / Math.max(v.videoWidth, v.videoHeight));
+          const targetW = Math.max(1, Math.round(v.videoWidth * scale));
+          const targetH = Math.max(1, Math.round(v.videoHeight * scale));
           const canvas = canvasRef.current;
-          canvas.width = v.videoWidth;
-          canvas.height = v.videoHeight;
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+          }
           const ctx = canvas.getContext('2d', { willReadFrequently: true });
           if (ctx) {
-            ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(v, 0, 0, targetW, targetH);
+            const imageData = ctx.getImageData(0, 0, targetW, targetH);
             const result = jsQR(imageData.data, imageData.width, imageData.height, {
-              inversionAttempts: 'dontInvert',
+              inversionAttempts: 'attemptBoth',
             });
             if (result?.data) {
               void handleDetectedRaw(result.data);
@@ -123,26 +151,29 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
         rafRef.current = requestAnimationFrame(scanFrame);
       };
       rafRef.current = requestAnimationFrame(scanFrame);
-    } catch {
+    } catch (err) {
+      if (myToken !== startTokenRef.current) return;
       stopCamera();
       if (mountedRef.current) {
-        setCameraError(
-          isAr
-            ? 'تعذّر فتح الكاميرا. امنح الإذن للكاميرا أو استخدم خيار اختيار صورة الباركود أو الإدخال اليدوي.'
-            : 'Could not access the camera. Grant permission, upload a QR image, or enter the code manually.'
-        );
+        setCameraError(describeCameraError(err, isAr));
       }
     }
   };
 
   useEffect(() => {
     mountedRef.current = true;
-    void startCamera();
+    void startCamera('environment');
     return () => {
       mountedRef.current = false;
       stopCamera();
     };
   }, []);
+
+  const handleToggleCamera = () => {
+    const next: CameraFacingMode = facingMode === 'environment' ? 'user' : 'environment';
+    setFacingMode(next);
+    void startCamera(next);
+  };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -155,12 +186,14 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
         img.onerror = () => reject(new Error('Image load failed'));
         img.src = url;
       });
+      const maxDim = 1280;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
       const canvas = canvasRef.current || document.createElement('canvas');
-      canvas.width = img.width;
-      canvas.height = img.height;
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) return;
-      ctx.drawImage(img, 0, 0);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const result = jsQR(imageData.data, imageData.width, imageData.height, {
         inversionAttempts: 'attemptBoth',
@@ -177,6 +210,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
       showToast(t.common.errorGeneric, 'error');
     } finally {
       URL.revokeObjectURL(url);
+      e.target.value = '';
     }
   };
 
@@ -227,24 +261,40 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
           </button>
         </div>
 
-        {/* Live Camera Viewfinder */}
+        {/* Live Camera Viewfinder (keep video mounted in layout without display:none) */}
         <div className="relative rounded-2xl overflow-hidden bg-black aspect-square max-h-[290px] w-full flex items-center justify-center border border-neutral-800">
           <video
             ref={videoRef}
+            autoPlay
             playsInline
             muted
-            className={`w-full h-full object-cover ${cameraActive ? 'block' : 'hidden'}`}
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+              cameraActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
           />
           <canvas ref={canvasRef} className="hidden" />
 
           {cameraActive && (
-            <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-              <div className="w-48 h-48 rounded-2xl border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
-            </div>
+            <>
+              <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                <div className="w-48 h-48 rounded-2xl border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
+              </div>
+              {canSwitchCamera && (
+                <button
+                  type="button"
+                  onClick={handleToggleCamera}
+                  title={isAr ? 'تبديل الكاميرا' : 'Switch camera'}
+                  aria-label={isAr ? 'تبديل الكاميرا' : 'Switch camera'}
+                  className="absolute top-3 end-3 z-10 w-9 h-9 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/20 flex items-center justify-center cursor-pointer"
+                >
+                  <SwitchCamera className="w-4 h-4" />
+                </button>
+              )}
+            </>
           )}
 
           {!cameraActive && (
-            <div className="p-5 text-center space-y-3 text-neutral-300">
+            <div className="relative z-10 p-5 text-center space-y-3 text-neutral-300">
               <Camera className="w-10 h-10 mx-auto text-emerald-400 opacity-80" />
               <p className="text-xs leading-relaxed">
                 {cameraError || (isAr ? 'جاري تشغيل الكاميرا...' : 'Starting camera...')}
@@ -252,7 +302,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
               {cameraError && (
                 <button
                   type="button"
-                  onClick={() => void startCamera()}
+                  onClick={() => void startCamera(facingMode)}
                   className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -263,15 +313,31 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
           )}
         </div>
 
-        {/* Upload QR Image Alternative */}
-        <label className="w-full min-h-[42px] px-4 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer">
-          <ImagePlus className="w-4 h-4 text-emerald-500" />
-          <span>{isAr ? 'أو اختر صورة الباركود من الجهاز' : 'Or pick QR image from gallery'}</span>
-          <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
-        </label>
+        {/* Native Camera Photo Capture & Gallery Upload Fallbacks */}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="min-h-[42px] px-3 rounded-xl border border-emerald-500/35 bg-emerald-500/8 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer text-center">
+            <Camera className="w-4 h-4 shrink-0" />
+            <span>{isAr ? 'التقاط بالكاميرا' : 'Take Photo'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleImageUpload}
+              className="hidden"
+            />
+          </label>
+          <label className="min-h-[42px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer text-center">
+            <ImagePlus className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>{isAr ? 'من المعرض' : 'From Gallery'}</span>
+            <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+          </label>
+        </div>
 
         {/* Manual Code Input Fallback */}
-        <form onSubmit={handleManualSubmit} className="flex items-center gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+        <form
+          onSubmit={handleManualSubmit}
+          className="flex items-center gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800"
+        >
           <input
             type="text"
             value={manualCode}

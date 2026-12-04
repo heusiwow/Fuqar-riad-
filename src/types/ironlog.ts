@@ -458,6 +458,7 @@ export interface CoachingLink {
   weeklyTarget?: number;
   privateNotes?: string;
   assignedProgramName?: string;
+  assignedAssignmentId?: string;
   lastSessionAt?: string;
   completedSessionsCount?: number;
   recentAdherencePct?: number;

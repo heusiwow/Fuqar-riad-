@@ -413,7 +413,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'coachId', 'coachName', 'athleteUid', 'athleteName', 'athletePhone', 'inviteCode', 'coachCode',
           'groupId', 'status', 'goalSummary', 'experienceLevel', 'weeklyTarget',
-          'privateNotes', 'assignedProgramName', 'lastSessionAt', 'completedSessionsCount',
+          'privateNotes', 'assignedProgramName', 'assignedAssignmentId', 'lastSessionAt', 'completedSessionsCount',
           'recentAdherencePct', 'recentPrText', 'needsAttention', 'createdAt', 'updatedAt'
         ])
         && data.id == linkId && isValidId(data.id)
@@ -431,6 +431,7 @@ service cloud.firestore {
         && (!('weeklyTarget' in data) || (data.weeklyTarget is number && data.weeklyTarget >= 1 && data.weeklyTarget <= 14))
         && (!('privateNotes' in data) || (data.privateNotes is string && data.privateNotes.size() <= 1000))
         && (!('assignedProgramName' in data) || (data.assignedProgramName is string && data.assignedProgramName.size() <= 120))
+        && (!('assignedAssignmentId' in data) || (data.assignedAssignmentId is string && data.assignedAssignmentId.size() <= 128))
         && (!('lastSessionAt' in data) || (data.lastSessionAt is string && data.lastSessionAt.size() <= 40))
         && (!('completedSessionsCount' in data) || (data.completedSessionsCount is number && data.completedSessionsCount >= 0 && data.completedSessionsCount <= 100000))
         && (!('recentAdherencePct' in data) || (data.recentAdherencePct is number && data.recentAdherencePct >= 0 && data.recentAdherencePct <= 100))
@@ -989,7 +990,7 @@ service cloud.firestore {
             existing().coachId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'athleteName', 'athletePhone', 'groupId', 'status', 'goalSummary', 'experienceLevel',
-              'weeklyTarget', 'privateNotes', 'assignedProgramName', 'lastSessionAt',
+              'weeklyTarget', 'privateNotes', 'assignedProgramName', 'assignedAssignmentId', 'lastSessionAt',
               'completedSessionsCount', 'recentAdherencePct', 'recentPrText',
               'needsAttention', 'updatedAt'
             ])
@@ -1017,6 +1018,11 @@ service cloud.firestore {
       allow get: if isValidId(assignmentId) && isVerifiedUser() && (
         existing().coachId == request.auth.uid ||
         existing().athleteUid == request.auth.uid ||
+        (
+          existing().linkId != '' &&
+          exists(/databases/$(database)/documents/coachingLinks/$(existing().linkId)) &&
+          get(/databases/$(database)/documents/coachingLinks/$(existing().linkId)).data.athleteUid == request.auth.uid
+        ) ||
         isAdmin()
       );
       allow list: if isVerifiedUser() && (
@@ -1040,8 +1046,16 @@ service cloud.firestore {
           (
             existing().coachId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'programName', 'programData', 'workoutsData', 'notes', 'status', 'updatedAt'
+              'athleteUid', 'programName', 'programData', 'workoutsData', 'notes', 'status', 'updatedAt'
             ])
+          ) ||
+          (
+            (!('athleteUid' in existing()) || existing().athleteUid == '') &&
+            incoming().athleteUid == request.auth.uid &&
+            existing().linkId != '' &&
+            exists(/databases/$(database)/documents/coachingLinks/$(existing().linkId)) &&
+            get(/databases/$(database)/documents/coachingLinks/$(existing().linkId)).data.athleteUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['athleteUid', 'updatedAt'])
           ) ||
           (
             existing().athleteUid == request.auth.uid &&

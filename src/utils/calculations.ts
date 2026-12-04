@@ -1,3 +1,4 @@
+import { MUSCLE_LABELS } from '../i18n/translations';
 import {
   Exercise,
   GymSubscriptionRecord,
@@ -7,6 +8,7 @@ import {
   PersonalRecord,
   PRMilestone,
   WeightUnit,
+  WorkoutExerciseItem,
   WorkoutSessionHistory,
 } from '../types/ironlog';
 
@@ -507,5 +509,71 @@ export function evaluateGoalProgress(
   const target = Math.max(1, goal.targetWeightKg ?? 1);
   const cur = pr.bestWeightKg || 0;
   return { currentVal: cur, targetVal: target, pct: Math.min(100, Math.round((cur / target) * 100)) };
+}
+
+export interface WorkoutMusclesSummary {
+  muscles: MuscleGroup[];
+  exerciseCount: number;
+  labelAr: string;
+  labelEn: string;
+}
+
+function formatMuscleListText(labels: string[], lang: Language): string {
+  if (labels.length === 0) return '';
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) {
+    return lang === 'ar' ? `${labels[0]} و${labels[1]}` : `${labels[0]} & ${labels[1]}`;
+  }
+  return lang === 'ar' ? labels.join('، ') : labels.join(', ');
+}
+
+export function describeWorkoutMuscles(
+  exercises: Array<
+    Pick<WorkoutExerciseItem, 'exerciseId'> & {
+      primaryMuscles?: MuscleGroup[];
+      secondaryMuscles?: MuscleGroup[];
+      skipped?: boolean;
+    }
+  >,
+  catalog: Exercise[]
+): WorkoutMusclesSummary {
+  const catalogById = new Map(catalog.map((e) => [e.id, e]));
+  const primarySet: MuscleGroup[] = [];
+  const secondarySet: MuscleGroup[] = [];
+  let activeCount = 0;
+
+  for (const item of exercises) {
+    if (item.skipped) continue;
+    activeCount += 1;
+    const ref = catalogById.get(item.exerciseId);
+    const primaries = item.primaryMuscles?.length
+      ? item.primaryMuscles
+      : ref?.primaryMuscles ?? [];
+    const secondaries = item.secondaryMuscles?.length
+      ? item.secondaryMuscles
+      : ref?.secondaryMuscles ?? [];
+
+    for (const m of primaries) {
+      if (!primarySet.includes(m)) primarySet.push(m);
+    }
+    for (const m of secondaries) {
+      if (!secondarySet.includes(m)) secondarySet.push(m);
+    }
+  }
+
+  const chosen =
+    primarySet.length > 0
+      ? primarySet
+      : secondarySet;
+  const topMuscles = chosen.slice(0, 5);
+  const labelsAr = topMuscles.map((m) => MUSCLE_LABELS[m]?.ar || m);
+  const labelsEn = topMuscles.map((m) => MUSCLE_LABELS[m]?.en || m);
+
+  return {
+    muscles: topMuscles,
+    exerciseCount: activeCount,
+    labelAr: formatMuscleListText(labelsAr, 'ar'),
+    labelEn: formatMuscleListText(labelsEn, 'en'),
+  };
 }
 

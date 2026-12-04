@@ -567,7 +567,7 @@ export const EXERCISE_COMPARISONS: Record<string, ExerciseComparison[]> = {
     {
       otherExerciseId: 'hammer-curl',
       otherNameEn: 'Dumbbell Hammer Curl',
-      otherNameAr: 'كيرل مطرقة (هامر)',
+      otherNameAr: 'كيرل مطرقه',
       mechanicalDiffEn: 'Supinated barbell curls maximize biceps brachii flexion/supination leverage; neutral-grip Hammer Curls shift greater mechanical demand to the brachialis and brachioradialis.',
       mechanicalDiffAr: 'البار المستقيم يفعّل البايسبس بقبضة سفلية كلاسيكية؛ بينما ينقل الهامر دامبل بقبضته المتقابلة جهداً أكبر إلى الساعد والعضلة العضدية العميقة.',
       practicalChoiceEn: 'Pair 1 supinated curl (Barbell or Incline) with 1 neutral Hammer Curl for complete upper-arm thickness.',
@@ -683,7 +683,7 @@ const PATTERN_BY_ID: Record<string, Partial<ExerciseBiomechanicsMeta>> = {
     easierAlternativeIds: ['chest-press-machine'],
     harderAlternativeIds: ['barbell-bench-press'],
     variationsEn: ['Incline Smith Press', 'Tempo Smith Press'],
-    variationsAr: ['بنج عالي على السميث', 'بنج سميث بإيقاع بطيء'],
+    variationsAr: ['بنج عالي على السمث', 'بنج سمث بإيقاع بطيء'],
   },
   'chest-press-machine': {
     movementPattern: 'bench_press',
@@ -712,7 +712,7 @@ const PATTERN_BY_ID: Record<string, Partial<ExerciseBiomechanicsMeta>> = {
     techniqueSummaryAr: 'سحب أفقي من وضع الانحناء يتطلب ثباتاً قوياً للجذع والورك لتقوية منتصف الظهر والعضلة الظهرية العريضة.',
     gripStanceEn: 'Pronated grip slightly outside knee width; hinge ~35–45° over mid-foot balance.',
     gripStanceAr: 'قبضة علوية خارج الركبتين بقليل مع انحناء للجذع بنحو 35–45 درجة وثبات القدمين.',
-    easierAlternativeIds: ['chest-supported-row-machine', 'seated-cable-row'],
+    easierAlternativeIds: ['galileo-seated-row-machine', 'seated-cable-row'],
     harderAlternativeIds: ['pendlay-row'],
     variationsEn: ['Pendlay Row', 'Underhand Barbell Row', 'Chest-Supported Row'],
     variationsAr: ['سحب بار من الأرض (بندلاي رو)', 'تجديف بالبار بقبضة معكوسة', 'سحب ظهر على الجهاز (مسند صدر)'],
@@ -745,14 +745,14 @@ const PATTERN_BY_ID: Record<string, Partial<ExerciseBiomechanicsMeta>> = {
   'seated-cable-row': {
     movementPattern: 'row',
     stabilizerMuscles: ['abdominals', 'hamstrings'],
-    easierAlternativeIds: ['chest-supported-row-machine', 'resistance-band-row'],
+    easierAlternativeIds: ['galileo-seated-row-machine', 'resistance-band-row'],
     harderAlternativeIds: ['barbell-bent-over-row'],
     comparisons: EXERCISE_COMPARISONS.row_family,
   },
   'single-arm-dumbbell-row': {
     movementPattern: 'row',
     stabilizerMuscles: ['abdominals', 'glutes', 'forearms'],
-    easierAlternativeIds: ['chest-supported-row-machine'],
+    easierAlternativeIds: ['galileo-seated-row-machine'],
     harderAlternativeIds: ['barbell-bent-over-row'],
   },
   'pull-ups': {
@@ -777,11 +777,18 @@ const PATTERN_BY_ID: Record<string, Partial<ExerciseBiomechanicsMeta>> = {
     harderAlternativeIds: ['pull-ups'],
     comparisons: EXERCISE_COMPARISONS.vertical_pull_family,
   },
-  'chest-supported-row-machine': {
+  'galileo-seated-row-machine': {
     movementPattern: 'row',
     stabilizerMuscles: ['abdominals'],
+    techniqueSummaryEn: 'Chest-supported seated row with independent dual handles and foot-pedal start/exit mechanism isolating mid-back, lats, and rear delts safely—bilaterally or alternating one arm at a time.',
+    techniqueSummaryAr: 'سحب زوجي بإسناد الصدر ومقابض مستقلة ودواسة قدم للبدء والخروج، يعزل منتصف الظهر والعضلة العريضة والكتف الخلفي بأمان بالذراعين معاً أو بالتناوب.',
+    gripStanceEn: 'Neutral curved handles; chest braced against front pad; feet off pedal during working reps.',
+    gripStanceAr: 'قبضة محايدة مع إلصاق الصدر بالمسند الأمامي ورفع القدمين عن الدواسة أثناء التكرارات.',
     easierAlternativeIds: ['resistance-band-row'],
     harderAlternativeIds: ['barbell-bent-over-row', 'pendlay-row'],
+    variationsEn: ['Bilateral Dual-Handle Row', 'Alternating Single-Arm Row'],
+    variationsAr: ['سحب زوجي بالذراعين معاً', 'سحب بذراع واحدة بالتناوب'],
+    comparisons: EXERCISE_COMPARISONS.row_family,
   },
   'resistance-band-row': {
     movementPattern: 'row',

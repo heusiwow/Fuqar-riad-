@@ -29,7 +29,7 @@ export const EQUIPMENT_LABELS: Record<EquipmentType, { en: string; ar: string }>
   dumbbell: { en: 'Dumbbell', ar: 'دامبل' },
   cable: { en: 'Cable', ar: 'جهاز الكابل' },
   machine: { en: 'Machine', ar: 'جهاز تمارين' },
-  smith_machine: { en: 'Smith Machine', ar: 'جهاز السميث' },
+  smith_machine: { en: 'Smith Machine', ar: 'جهاز السمث' },
   bodyweight: { en: 'Bodyweight', ar: 'وزن الجسم' },
   resistance_bands: { en: 'Resistance Bands', ar: 'حبال المقاومة' },
 };

@@ -12,7 +12,6 @@ import stepCableLateralRaise from '../assets/images/step_cable_lateral_raise_v2_
 import stepCalfRaise from '../assets/images/step_calf_raise_1795617488452.jpg';
 import stepChestDips from '../assets/images/step_chest_dips_1795706470839.jpg';
 import stepChestPressMachine from '../assets/images/step_chest_machine_1795706477153.jpg';
-import stepChestSupportedRow from '../assets/images/step_supported_row_1795706472033.jpg';
 import stepChinUps from '../assets/images/step_chin_ups_1795622285647.jpg';
 import stepConventionalDeadlift from '../assets/images/step_deadlift_fixed_1795800281527.jpg';
 import stepDumbbellBenchPress from '../assets/images/step_dumbbell_bench_press_1795622286033.jpg';
@@ -21,6 +20,7 @@ import stepDumbbellRow from '../assets/images/step_dumbbell_row_1795617484991.jp
 import stepEzSkullcrusher from '../assets/images/step_ez_skullcrusher_1795706315581.jpg';
 import stepFacePull from '../assets/images/step_face_pull_fixed_1795800282070.jpg';
 import stepFrontSquat from '../assets/images/step_front_squat_1795695820092.jpg';
+import stepGalileoRow from '../assets/images/step_galileo_row_final_1796338582014.jpg';
 import stepGluteKickback from '../assets/images/step_glute_kickback_1795695847249.jpg';
 import stepGobletSquat from '../assets/images/step_goblet_squat_1795695938678.jpg';
 import stepHammerCurl from '../assets/images/step_hammer_curl_1795646674444.jpg';
@@ -671,41 +671,41 @@ export const EXERCISE_GUIDES: Record<string, ExerciseQuickGuide> = {
       'تقويس الكتفين للأمام عند القمة بدلاً من فتح الصدر نحو البار.',
     ],
   },
-  'chest-supported-row-machine': {
-    stepImage: stepChestSupportedRow,
+  'galileo-seated-row-machine': {
+    stepImage: stepGalileoRow,
     stepCaptionsEn: [
-      'Adjust seat and chest pad so ribs rest firmly against support while hands reach handles comfortably.',
-      'Pull handles straight back with elbows tucked beside torso, squeezing shoulder blades cleanly together.',
-      'Pause 1s at peak contraction without lifting chest off pad, then extend arms smoothly forward.',
+      'Select weight, sit braced against the chest pad, press the foot pedal down to raise the handles, and grasp both handles firmly.',
+      'Remove feet from the pedal keeping back straight, pull handles smoothly into your midsection, pause, then lower under control (or alternate one arm at a time).',
+      'To exit, press the foot pedal down, release your hands from the handles, and slowly raise your feet to return the weight stack.',
     ],
     stepCaptionsAr: [
-      'اضبط المقعد ومسند الصدر ليستند القفص الصدري بإحكام مع وصول مريح للمقابض.',
-      'اسحب المقابض للخلف بمحاذاة الجذع واضغط لوحي الكتف معاً في المنتصف.',
-      'توقف ثانية واحدة مع بقاء الصدر ملاصقاً للمسند، ثم أعد الذراعين للأمام ببطء.',
+      'اختر الوزن، اجلس مع تثبيت الصدر على المسند، اضغط دواسة القدم لرفع المقابض إلى وضع البداية ثم أمسكها بإحكام.',
+      'ارفع قدميك عن الدواسة مع استقامة الظهر، اسحب المقابض نحو منتصف الجذع، توقف لحظة ثم أرجعها بتحكم (ويمكن الأداء بذراع واحدة بالتناوب).',
+      'للخروج بأمان: اضغط دواسة القدم للأسفل، اترك المقابض بيديك، ثم ارفع قدميك ببطء لإعادة الأوزان.',
     ],
     simpleExplanationEn:
-      'With your chest locked tightly against the pad, lower-back momentum becomes mechanically impossible. Every pull forces your rhomboids, middle traps, rear delts, and lats to move the load purely across the shoulder blades, making it ideal for pushing back training safely to high effort.',
+      'The Trotter Galileo Seated Row braces your torso against the front chest pad while independent dual handles travel back cleanly toward your midsection. Using the base foot pedal raises the handles into comfortable reach at the start and lets you lower the stack gently when finishing, isolating your posterior upper/mid-back, lats, and rear delts—either bilaterally or alternating one arm at a time.',
     simpleExplanationAr:
-      'تثبيت الصدر على المسند الأمامي يمنع ظهرك من التأرجح تماماً ويزيل الحمل القطني، فتتحول القوة كاملة إلى عضلات الظهر العلوي والأوسط والعضلة الظهرية العريضة. تمدد الذراعين للأمام بتحكم حتى ينفتح لوحا الكتف، ثم تسحب المرفقين للخلف لعصر المنتصف دون أن يفارق صدرك المسند لحظة واحدة.',
+      'يعمل جهاز سحب زوجي اسناد الصدر على تثبيت الجذع أمام المسند لمنع التأرجح وعزل عضلات الظهر الوسطى والعريضة والكتف الخلفي بالكامل. تتيح لك دواسة القدم السفلية رفع المقابض لوضع البداية المريح عند الانطلاق وإعادة الأوزان برفق عند الانتهاء، كما يمكنك السحب بالذراعين معاً أو بذراع واحدة بالتناوب.',
     tipsEn: [
-      'Adjust seat height so the handles track smoothly toward your lower sternum / mid-ribs.',
-      'Use a neutral grip for more lats, or wider pronated grip to hammer upper back & rear delts.',
-      'Keep sternum glued onto the top edge of the pad throughout peak contraction.',
+      'Always press the foot pedal down before gripping at the start and before releasing handles at the end.',
+      'Keep your chest braced firmly against the pad and drive elbows back toward your midsection.',
+      'You can pull both handles together for bilateral overload or alternate one arm at a time for unilateral balance.',
     ],
     tipsAr: [
-      'اضبط المقعد لتتحرك المقابض نحو أسفل الصدر أو أعلى البطن براحة.',
-      'المقبض المحايد الضيق يستهدف العضلة الظهرية العريضة أكثر، والمقبض العريض يركز على أعلى الظهر والكتف الخلفي.',
-      'أبقِ القفص الصدري ملاصقاً للمسند طوال السحب ولا تفصله عنه عند الذروة.',
+      'اضغط دواسة القدم للأسفل دائماً قبل مسك المقابض في البداية، وقبل تركها عند الانتهاء من الجولة.',
+      'أبقِ صدرك ملاصقاً للمسند مع استقامة الظهر ووجّه المرفقين للخلف نحو منتصف البطن.',
+      'يمكنك السحب بكلتا اليدين معاً أو التبديل بذراع واحدة كل مرة لتركيز وعزل أكبر لكل جانب.',
     ],
     avoidEn: [
-      'Pushing your chest off the pad at the top to lean backward for extra inches.',
-      'Shrugging shoulders upward toward your ears.',
-      'Letting weight plates drop rapidly forward.',
+      'Releasing the handles abruptly before pressing the foot pedal down to catch the weight stack.',
+      'Lifting your chest away from the pad or leaning backward with momentum.',
+      'Shrugging shoulders up toward your ears or rushing the eccentric return.',
     ],
     avoidAr: [
-      'رفع الصدر عن الوسادة والاتكاء للخلف لإنهاء السحبة.',
-      'رفع الأكتاف للأعلى نحو الرقبة أثناء السحب.',
-      'ترك الأوزان ترتد للأمام بسرعة دون مقاومة.',
+      'ترك المقابض فجأة دون الضغط على دواسة القدم أولاً لإعادة الأوزان بهدوء.',
+      'فصل الصدر عن المسند أو إرجاع الجذع للخلف لاستعارة الاندفاع.',
+      'رفع الأكتاف نحو الأذنين أو ترك الأوزان ترتد للأمام بسرعة دون تحكم.',
     ],
   },
   'resistance-band-row': {
@@ -1014,14 +1014,14 @@ export const EXERCISE_GUIDES: Record<string, ExerciseQuickGuide> = {
       'Drive upward cleanly to near-straight arms without leaning back off the pad.',
     ],
     stepCaptionsAr: [
-      'ضع مقعداً عمودياً داخل جهاز السميث بحيث يمر البار أمام الأنف بنحو 2–3 سم بسلاسة.',
+      'ضع مقعداً عمودياً داخل جهاز السمث بحيث يمر البار أمام الأنف بنحو 2–3 سم بسلاسة.',
       'حرّر قفل الأمان وأنزل البار بتحكم حتى مستوى الذقن أو أعلى الترقوة مع ساعدين عموديين.',
       'ادفع للأعلى باستقامة حتى يقترب الذراعان من الفرد الكامل مع بقاء الظهر مسنوداً على المقعد.',
     ],
     simpleExplanationEn:
       'Pressing along the fixed vertical guide of the Smith machine removes forward-backward bar drift so you can load the front and side deltoids heavily with zero spotter needed. Careful bench positioning ensures your forearms stay perpendicular under the bar throughout the entire press.',
     simpleExplanationAr:
-      'يوفر المسار الحديدي الموجه في جهاز السميث استقامة تلقائية للبار دون الحاجة للقلق من فقدان التوازن للأمام أو الخلف، مما يتيح تحميل الأكتاف بأوزان أعلى وأمان أكبر. السر في دقة التمرين هو ضبط موقع المقعد بحيث يمر البار قريباً من الوجه مع بقاء الساعدين عموديين تماماً تحت البار.',
+      'يوفر المسار الحديدي الموجه في جهاز السمث استقامة تلقائية للبار دون الحاجة للقلق من فقدان التوازن للأمام أو الخلف، مما يتيح تحميل الأكتاف بأوزان أعلى وأمان أكبر. السر في دقة التمرين هو ضبط موقع المقعد بحيث يمر البار قريباً من الوجه مع بقاء الساعدين عموديين تماماً تحت البار.',
     tipsEn: [
       'Set lower safety stops around chin/shoulder level before putting heavy weight on the bar.',
       'Position your torso slightly back (~80–85° pad) so your chin easily clears the vertical path.',
@@ -1804,7 +1804,7 @@ export const EXERCISE_GUIDES: Record<string, ExerciseQuickGuide> = {
     simpleExplanationEn:
       'Because the Smith rail supports balance completely, stepping your feet slightly forward of the bar line allows your torso to stay upright while knees travel comfortably forward—focusing heavy, isolated tension squarely onto the quadriceps without lower-back fatigue.',
     simpleExplanationAr:
-      'بفضل تثبيت التوازن على قضبان السميث، يمكنك تقديم قدميك قليلاً أمام خط البار ليهبط جذعك باستقامة أكثر، مما يوجه الحمل الرئيسي بشكل مركز ومباشر على عضلات الفخذ الأمامي مع تقليل إجهاد أسفل الظهر مقارنة بالقرفصاء الحرة.',
+      'بفضل تثبيت التوازن على قضبان السمث، يمكنك تقديم قدميك قليلاً أمام خط البار ليهبط جذعك باستقامة أكثر، مما يوجه الحمل الرئيسي بشكل مركز ومباشر على عضلات الفخذ الأمامي مع تقليل إجهاد أسفل الظهر مقارنة بالقرفصاء الحرة.',
     tipsEn: [
       'Test your foot distance with an empty bar so your heels stay planted comfortably at the bottom.',
       'Always set lower mechanical safety pins just below your target depth.',
@@ -2169,14 +2169,14 @@ export const EXERCISE_GUIDES: Record<string, ExerciseQuickGuide> = {
       'Drive high onto forefeet squeezing calves hard for 1s before descending slowly again.',
     ],
     stepCaptionsAr: [
-      'ضع منصة ثابتة لا تنزلق أسفل بار السميث وثبّت مشطي القدمين بإحكام على حافتها.',
+      'ضع منصة ثابتة لا تنزلق أسفل بار السمث وثبّت مشطي القدمين بإحكام على حافتها.',
       'أنزل الكعبين بتحكم لأقصى إطالة سفلية مع ثبات لمدة 1–2 ثانية في الأسفل.',
       'ارتفع لأقصى قمة على مقدمة القدم واعصر السمانة ثانية ثم انزل ببطء.',
     ],
     simpleExplanationEn:
       'When gyms lack a dedicated standing calf machine, a Smith machine plus a sturdy step block delivers the exact same straight-knee calf overload safely. Because the rail holds balance steady, you can concentrate completely on slow full-range pauses at the bottom stretch and peak tip-toe raise.',
     simpleExplanationAr:
-      'عند عدم توفر جهاز السمانة واقفاً، يمنحك جهاز السميث مع منصة ثابتة نفس الفعالية تماماً لتقوية السمانة الكبرى مع ثبات تام للبار. التزم بالنزول الكامل حتى أقصى تمدد مع وقفة 1–2 ثانية في الأسفل ثم الصعود البطيء لأعلى نقطة.',
+      'عند عدم توفر جهاز السمانة واقفاً، يمنحك جهاز السمث مع منصة ثابتة نفس الفعالية تماماً لتقوية السمانة الكبرى مع ثبات تام للبار. التزم بالنزول الكامل حتى أقصى تمدد مع وقفة 1–2 ثانية في الأسفل ثم الصعود البطيء لأعلى نقطة.',
     tipsEn: [
       'Use a solid dedicated calf block—never stack wobbly weight plates that can shift sideways.',
       'Set safety stoppers right below bottom stretch height before starting.',

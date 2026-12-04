@@ -215,7 +215,7 @@ export const MODERN_SCIENCE_PRINCIPLES: ModernSciencePrinciple[] = [
     researchSupportsAr: 'تُظهر الدراسات تبايناً واسعاً بين الأفراد في سرعة اكتساب القوة والكتلة حتى عند تطبيق نفس البرنامج حرفياً.',
     uncertaintyOrLimitsEn: 'No generic study average guarantees how an athlete responds to a specific volume or split; tracking real personal logs is mandatory.',
     uncertaintyOrLimitsAr: 'لا يعكس متوسط الدراسات بالضرورة استجابتك الفردية؛ وتوثيق سجلاتك الشخصية هو الحكم العملي الحقيقي.',
-    practicalApplicationEn: 'Treat every scientific guideline as an educated starting point, then adjust using your logged APEX trends.',
+    practicalApplicationEn: 'Treat every scientific guideline as an educated starting point, then adjust using your logged FORM trends.',
     practicalApplicationAr: 'تعامل مع القواعد العلمية كنقطة انطلاق ذكية، ثم طوّعها استناداً إلى سجلات أدائك الفعلية.',
   },
 ];
@@ -565,7 +565,7 @@ export function buildSystemProgram(input: HybridBuilderInput): HybridBuilderOutp
     exercises: [
       makeItem(
         variant === 'A'
-          ? ['barbell-bent-over-row', 'chest-supported-row-machine', 'single-arm-dumbbell-row', 'resistance-band-row']
+          ? ['barbell-bent-over-row', 'galileo-seated-row-machine', 'single-arm-dumbbell-row', 'resistance-band-row']
           : ['lat-pulldown', 'pull-ups', 'chin-ups', 'resistance-band-row'],
         mainSets,
         mainReps[0] + 1,
@@ -578,7 +578,7 @@ export function buildSystemProgram(input: HybridBuilderInput): HybridBuilderOutp
       makeItem(
         variant === 'A'
           ? ['pull-ups', 'lat-pulldown', 'chin-ups', 'resistance-band-row']
-          : ['seated-cable-row', 'single-arm-dumbbell-row', 'chest-supported-row-machine'],
+          : ['seated-cable-row', 'single-arm-dumbbell-row', 'galileo-seated-row-machine'],
         mainSets,
         8,
         12,
@@ -703,7 +703,7 @@ export function buildSystemProgram(input: HybridBuilderInput): HybridBuilderOutp
         ex: [
           makeItem(['bodyweight-bulgarian-split-squat', 'leg-extension-machine', 'dumbbell-goblet-squat'], mainSets, 8, 12, mainRpe, 120, 'Unilateral leg balance & quads.', 'توازن الفخذ والأرداف.'),
           makeItem(['incline-dumbbell-press', 'incline-barbell-press', 'push-ups'], mainSets, 8, 12, mainRpe, 120, 'Clavicular chest emphasis.', 'ألياف الصدر العلوية.'),
-          makeItem(['chest-supported-row-machine', 'single-arm-dumbbell-row', 'seated-cable-row', 'resistance-band-row'], mainSets, 10, 14, mainRpe, 90, 'Mid-back control.', 'تجديف متحكم به.'),
+          makeItem(['galileo-seated-row-machine', 'single-arm-dumbbell-row', 'seated-cable-row', 'resistance-band-row'], mainSets, 10, 14, mainRpe, 90, 'Mid-back control.', 'تجديف متحكم به.'),
           makeItem(['cable-face-pull', 'rear-delt-machine-fly'], accSets, 12, 16, accRpe, 60, 'Rear delts.', 'أكتاف خلفية.'),
           makeItem(['standing-calf-raise-machine', 'smith-standing-calf-raise', 'seated-calf-raise'], accSets, 12, 18, accRpe, 60, 'Calves.', 'سمانة.'),
         ],
@@ -838,7 +838,7 @@ export function buildSystemProgram(input: HybridBuilderInput): HybridBuilderOutp
           ? 'النظام الهجين'
           : 'Hybrid System';
 
-  const programName = isAr ? `برنامج ${schoolTag} (${freq} أيام)` : `APEX ${schoolTag} ${freq}-Day`;
+  const programName = isAr ? `برنامج ${schoolTag} (${freq} أيام)` : `FORM ${schoolTag} ${freq}-Day`;
 
   const rationalePoints = isAr
     ? [

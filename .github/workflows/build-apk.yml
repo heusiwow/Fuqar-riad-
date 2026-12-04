@@ -1,4 +1,4 @@
-name: Build APEX Android APK
+name: Build FORM Android APK
 
 on:
   push:
@@ -55,19 +55,19 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../APEX.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../FORM.apk
 
-      - name: Upload APEX.apk Artifact
+      - name: Upload FORM.apk Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: APEX-Android-APK
-          path: APEX.apk
+          name: FORM-Android-APK
+          path: FORM.apk
           if-no-files-found: error
 
       - name: Publish Direct Download APK Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-apk' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('APEX {0}', github.ref_name) || 'APEX Android APK (Latest)' }}
-          files: APEX.apk
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('FORM {0}', github.ref_name) || 'FORM Android APK (Latest)' }}
+          files: FORM.apk
           make_latest: true

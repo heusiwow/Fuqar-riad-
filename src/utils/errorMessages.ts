@@ -110,6 +110,16 @@ const APP_MESSAGE_MAP: { match: string; en: string; ar: string }[] = [
     ar: 'يُرجى اختيار برنامج تدريبي أولاً.',
   },
   {
+    match: 'temporarily busy',
+    en: 'The AI service is temporarily experiencing high demand. Please retry in a few seconds.',
+    ar: 'خدمة المساعد الذكي تشهد ضغطاً مؤقتاً حالياً. أعد المحاولة بعد ثوانٍ قليلة.',
+  },
+  {
+    match: 'high demand',
+    en: 'The AI service is temporarily experiencing high demand. Please retry in a few seconds.',
+    ar: 'خدمة المساعد الذكي تشهد ضغطاً مؤقتاً حالياً. أعد المحاولة بعد ثوانٍ قليلة.',
+  },
+  {
     match: 'Cannot link to your own invite code',
     en: 'Switch to Athlete mode or sign in with an athlete account to claim this code.',
     ar: 'بدّل إلى وضع الرياضي أو سجّل الدخول بحساب لاعب لاستخدام رمز الدعوة.',

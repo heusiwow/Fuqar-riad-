@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
+  Bell,
   Calendar,
   CheckCircle2,
   ChevronDown,
@@ -27,6 +28,7 @@ import {
   deletePerformanceGoal,
   generateSafeId,
   savePerformanceGoal,
+  sendAthleteCoachReminder,
   sendCoachMessage,
   updateCoachingLink,
 } from '../../services/firestoreService';
@@ -38,6 +40,7 @@ import {
   PerformanceGoal,
 } from '../../types/ironlog';
 import {
+  describeWorkoutMuscles,
   formatDuration,
   formatWeight,
   toStorageKg,
@@ -98,6 +101,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
 
   // Meta editor state
   const [editAthName, setEditAthName] = useState(link.athleteName || '');
+  const [editAthPhone, setEditAthPhone] = useState(link.athletePhone || '');
   const [editAthGroupId, setEditAthGroupId] = useState(link.groupId || '');
   const [editAthLevel, setEditAthLevel] = useState<DifficultyLevel>(
     link.experienceLevel || 'intermediate'
@@ -111,7 +115,19 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
   // Check-in & feedback
   const [checkinText, setCheckinText] = useState('');
   const [sendingCheckin, setSendingCheckin] = useState(false);
+  const [sendingTodayRem, setSendingTodayRem] = useState(false);
   const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setEditAthName(link.athleteName || '');
+    setEditAthPhone(link.athletePhone || '');
+    setEditAthGroupId(link.groupId || '');
+    setEditAthLevel(link.experienceLevel || 'intermediate');
+    setEditAthWeeklyTarget(link.weeklyTarget || 4);
+    setEditAthGoalSummary(link.goalSummary || '');
+    setCoachNotesDraft(link.privateNotes || '');
+    setConfirmDelete(false);
+  }, [link.id]);
 
   // Goal creation
   const [athGoalTitle, setAthGoalTitle] = useState('');
@@ -121,6 +137,14 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
   const todayInfo = useMemo(
     () => resolveAthleteTodayStatus(athleteData, latestAssignment),
     [athleteData, latestAssignment]
+  );
+
+  const todayMuscles = useMemo(
+    () =>
+      todayInfo.todayWorkout
+        ? describeWorkoutMuscles(todayInfo.todayWorkout.exercises, allExercises)
+        : null,
+    [todayInfo.todayWorkout, allExercises]
   );
 
   const progressionList = useMemo(
@@ -183,6 +207,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
     try {
       const updates: Partial<CoachingLink> = {
         athleteName: editAthName.trim() || link.athleteName,
+        athletePhone: editAthPhone.trim(),
         groupId: editAthGroupId,
         experienceLevel: editAthLevel,
         weeklyTarget: Math.max(1, Math.min(14, Number(editAthWeeklyTarget) || 4)),
@@ -209,7 +234,7 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
     }
   };
 
-  const handleSetStatus = async (nextStatus: 'active' | 'archived') => {
+  const handleSetStatus = async (nextStatus: 'active' | 'pending' | 'archived') => {
     try {
       await updateCoachingLink(link.id, { status: nextStatus });
       onUpdateLinkLocal({ ...link, status: nextStatus });
@@ -227,6 +252,56 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
       showToast(t.common.savedSuccess);
     } catch (err) {
       showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    }
+  };
+
+  const handleSendTodayWorkoutReminder = async () => {
+    if (!firebaseUser || !link.athleteUid) return;
+    const coachDisplay = profile?.displayName || (language === 'ar' ? 'الكابتن' : 'Coach');
+    const wName = todayInfo.todayWorkout?.name || todayInfo.todaySchedule?.workoutName;
+    setSendingTodayRem(true);
+    try {
+      if (todayInfo.hasScheduledToday && wName) {
+        const musclesAr = todayMuscles?.labelAr ? ` — العضلات المستهدفة: ${todayMuscles.labelAr}` : '';
+        const musclesEn = todayMuscles?.labelEn ? ` — Target muscles: ${todayMuscles.labelEn}` : '';
+        await sendAthleteCoachReminder({
+          coachId: firebaseUser.uid,
+          coachName: coachDisplay,
+          athleteUid: link.athleteUid,
+          type: 'scheduled_workout',
+          titleAr: `تذكير تمرين اليوم: ${wName}`,
+          titleEn: `Today's Workout: ${wName}`,
+          messageAr: `الكابتن ${coachDisplay}: تمرينك اليوم هو «${wName}»${musclesAr}. بالتوفيق!`,
+          messageEn: `Coach ${coachDisplay}: today's workout is "${wName}"${musclesEn}. Let's crush it!`,
+        });
+      } else if (todayInfo.isRestDayToday) {
+        await sendAthleteCoachReminder({
+          coachId: firebaseUser.uid,
+          coachName: coachDisplay,
+          athleteUid: link.athleteUid,
+          type: 'scheduled_workout',
+          titleAr: 'جدول اليوم: يوم راحة واستشفاء',
+          titleEn: "Today's Schedule: Rest & Recovery",
+          messageAr: `الكابتن ${coachDisplay}: اليوم مخصص للراحة والاستشفاء حسب جدولك.`,
+          messageEn: `Coach ${coachDisplay}: today is your scheduled rest & recovery day.`,
+        });
+      } else {
+        await sendAthleteCoachReminder({
+          coachId: firebaseUser.uid,
+          coachName: coachDisplay,
+          athleteUid: link.athleteUid,
+          type: 'checkin_reminder',
+          titleAr: 'تذكير بالتمرين اليومي',
+          titleEn: 'Daily Training Reminder',
+          messageAr: `الكابتن ${coachDisplay} يذكّرك بتسجيل تمرينك اليوم.`,
+          messageEn: `Coach ${coachDisplay}: remember to log your workout today.`,
+        });
+      }
+      showToast(language === 'ar' ? 'تم إرسال تنبيه تمرين اليوم للاعب' : "Today's workout alert sent");
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setSendingTodayRem(false);
     }
   };
 
@@ -444,20 +519,161 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
           {!link.athleteUid ? (
-            <div className="p-6 text-center space-y-4 border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl">
-              <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
-                {language === 'ar'
-                  ? `أرسل الباركود أو رابط الدعوة (${link.inviteCode}) للاعب ليرتبط بحسابك، وبعدها ستتمكن من إرسال الكورس المخصص ومتابعة تمارينه اليومية وتطوره الكامل هنا.`
-                  : `Share QR barcode or direct invite link (${link.inviteCode}) with the athlete to connect and track all their workouts and progress.`}
-              </p>
-              <button
-                type="button"
-                onClick={() => onOpenQr(link)}
-                className="min-h-[42px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <QrCode className="w-4 h-4" />
-                {t.apex.coachInviteQrLinkBtn}
-              </button>
+            <div className="space-y-4">
+              <div className="p-6 text-center space-y-4 border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl">
+                <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
+                  {language === 'ar'
+                    ? `أرسل الباركود أو رابط الدعوة (${link.inviteCode}) للاعب ليرتبط بحسابك، وبعدها ستتمكن من إرسال الكورس المخصص ومتابعة تمارينه اليومية وتطوره الكامل هنا.`
+                    : `Share QR barcode or direct invite link (${link.inviteCode}) with the athlete to connect and track all their workouts and progress.`}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenQr(link)}
+                    className="min-h-[42px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    {t.apex.coachInviteQrLinkBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCustomCourse(link)}
+                    className="min-h-[42px] px-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Dumbbell className="w-4 h-4" />
+                    {t.apex.coachCustomCourseBtn}
+                  </button>
+                </div>
+              </div>
+
+              {/* Editable Coaching Metadata & Delete for Unlinked / Pending Athletes */}
+              <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3">
+                <span className="text-xs font-bold block">{t.apex.editAthleteInfo}</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={editAthName}
+                    onChange={(e) => setEditAthName(e.target.value)}
+                    placeholder={t.profile.displayName}
+                    className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  />
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    value={editAthPhone}
+                    onChange={(e) => setEditAthPhone(e.target.value)}
+                    placeholder={language === 'ar' ? 'رقم الهاتف' : 'Phone'}
+                    className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <select
+                    value={editAthGroupId}
+                    onChange={(e) => setEditAthGroupId(e.target.value)}
+                    className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  >
+                    <option value="">{language === 'ar' ? 'بدون مجموعة' : 'No squad'}</option>
+                    {coachGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={editAthLevel}
+                    onChange={(e) => setEditAthLevel(e.target.value as DifficultyLevel)}
+                    className="min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
+                  >
+                    {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map((l) => (
+                      <option key={l} value={l}>
+                        {tLabel(DIFFICULTY_LABELS[l], language)}
+                      </option>
+                    ))}
+                  </select>
+                  <NumericInput
+                    min={1}
+                    max={14}
+                    fallbackValue={4}
+                    value={editAthWeeklyTarget}
+                    onChange={setEditAthWeeklyTarget}
+                    className="min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs tabular-nums"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={editAthGoalSummary}
+                  onChange={(e) => setEditAthGoalSummary(e.target.value)}
+                  placeholder={language === 'ar' ? 'ملخص الهدف التدريبي' : 'Goal summary'}
+                  className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
+                />
+                <textarea
+                  rows={2}
+                  value={coachNotesDraft}
+                  onChange={(e) => setCoachNotesDraft(e.target.value)}
+                  placeholder={t.apex.privateCoachNotes}
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {link.status === 'archived' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleSetStatus('pending')}
+                        className="min-h-[34px] px-3 rounded-lg border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        {t.apex.restoreLinkBtn}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleSetStatus('archived')}
+                        className="min-h-[34px] px-3 rounded-lg border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        {t.apex.archiveLinkBtn}
+                      </button>
+                    )}
+
+                    {confirmDelete ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleDeleteLink}
+                          className="min-h-[34px] px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          {t.common.delete}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(false)}
+                          className="min-h-[34px] px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-xs cursor-pointer"
+                        >
+                          {t.common.cancel}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(true)}
+                        className="min-h-[34px] px-3 rounded-lg border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        {t.apex.deleteLinkBtn}
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={savingMeta}
+                    onClick={handleSaveMeta}
+                    className="min-h-[36px] px-4 rounded-lg bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 text-xs font-semibold cursor-pointer"
+                  >
+                    {savingMeta ? t.common.loading : t.common.save}
+                  </button>
+                </div>
+              </div>
             </div>
           ) : loading && !athleteData ? (
             <p className="text-xs text-neutral-500 text-center py-12">{t.common.loading}</p>
@@ -523,10 +739,35 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
 
                     {todayInfo.hasScheduledToday && todayInfo.todayWorkout && (
                       <div className="space-y-2">
-                        <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-                          {todayInfo.todayWorkout.name} ({todayInfo.todayWorkout.exercises.length}{' '}
-                          {t.workouts.exercisesInWorkout})
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+                            {todayInfo.todayWorkout.name} ({todayInfo.todayWorkout.exercises.length}{' '}
+                            {t.workouts.exercisesInWorkout})
+                            {todayMuscles &&
+                            (language === 'ar' ? todayMuscles.labelAr : todayMuscles.labelEn)
+                              ? ` · ${
+                                  language === 'ar'
+                                    ? `العضلات: ${todayMuscles.labelAr}`
+                                    : `Muscles: ${todayMuscles.labelEn}`
+                                }`
+                              : ''}
+                          </p>
+                          {!todayInfo.completedToday && (
+                            <button
+                              type="button"
+                              disabled={sendingTodayRem}
+                              onClick={() => void handleSendTodayWorkoutReminder()}
+                              className="min-h-[32px] px-3 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Bell className="w-3.5 h-3.5" />
+                              {sendingTodayRem
+                                ? '...'
+                                : language === 'ar'
+                                  ? 'إرسال تنبيه بتمرين اليوم'
+                                  : "Send Today's Alert"}
+                            </button>
+                          )}
+                        </div>
                         <div className="space-y-1.5">
                           {todayInfo.todayWorkout.exercises.map((ex, i) => (
                             <div
@@ -1128,7 +1369,15 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="tel"
+                        dir="ltr"
+                        value={editAthPhone}
+                        onChange={(e) => setEditAthPhone(e.target.value)}
+                        placeholder={language === 'ar' ? 'رقم الهاتف' : 'Phone'}
+                        className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                      />
                       <select
                         value={editAthGroupId}
                         onChange={(e) => setEditAthGroupId(e.target.value)}

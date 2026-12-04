@@ -32,6 +32,7 @@ import { auth, googleProvider } from '../../lib/firebase';
 import { formatAppError } from '../../utils/errorMessages';
 import { PWAInstallButton } from '../common/PWAStatusControls';
 import { BrandLogo } from '../common/BrandLogo';
+import { LegalModal, LegalTab } from '../common/LegalModal';
 
 export const AuthScreen: React.FC = () => {
   const {
@@ -57,6 +58,7 @@ export const AuthScreen: React.FC = () => {
   const [authErrorCode, setAuthErrorCode] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [copiedDomain, setCopiedDomain] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
 
   const firebaseProvidersUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/providers`;
   const firebaseDomainsUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
@@ -665,6 +667,30 @@ export const AuthScreen: React.FC = () => {
           </motion.div>
         </div>
       </main>
+
+      <footer className="px-6 py-4 border-t border-neutral-200/80 dark:border-neutral-800/80 flex flex-wrap items-center justify-center gap-4 text-xs text-neutral-500">
+        <span>FORM · {new Date().getFullYear()}</span>
+        <button
+          type="button"
+          onClick={() => setLegalTab('privacy')}
+          className="hover:text-emerald-600 dark:hover:text-emerald-400 underline-offset-4 hover:underline cursor-pointer"
+        >
+          {language === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setLegalTab('terms')}
+          className="hover:text-emerald-600 dark:hover:text-emerald-400 underline-offset-4 hover:underline cursor-pointer"
+        >
+          {language === 'ar' ? 'شروط الاستخدام' : 'Terms of Use'}
+        </button>
+      </footer>
+
+      <LegalModal
+        open={legalTab !== null}
+        initialTab={legalTab || 'privacy'}
+        onClose={() => setLegalTab(null)}
+      />
     </div>
     </MotionConfig>
   );

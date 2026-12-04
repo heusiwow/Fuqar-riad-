@@ -29,6 +29,8 @@ import {
   subscribeGymSubscriptions,
   subscribeUserProfile,
   subscribeUserSubcollection,
+  syncAssignmentAthleteUid,
+  syncSubscriptionAthleteUid,
   updateUserFavorites,
   updateUserProfileSettings,
 } from '../services/firestoreService';
@@ -70,6 +72,7 @@ import {
   WorkoutTemplate,
 } from '../types/ironlog';
 import {
+  describeWorkoutMuscles,
   evaluateSubscriptionExpiry,
   getLocalDateKey,
   getPreviousExercisePerformance,
@@ -267,6 +270,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [customExercises, setCustomExercises] = useState<Exercise[]>([]);
   const [exerciseNotesList, setExerciseNotesList] = useState<ExerciseNote[]>([]);
   const [workouts, setWorkouts] = useState<WorkoutTemplate[]>([]);
+  const [workoutsLoaded, setWorkoutsLoaded] = useState(false);
   const [programs, setPrograms] = useState<TrainingProgram[]>([]);
   const [activeSession, setActiveSession] = useState<ActiveWorkoutSession | null>(null);
   const [sessions, setSessions] = useState<WorkoutSessionHistory[]>([]);
@@ -374,6 +378,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCustomExercises([]);
         setExerciseNotesList([]);
         setWorkouts([]);
+        setWorkoutsLoaded(false);
         setPrograms([]);
         setActiveSession(null);
         setSessions([]);
@@ -405,12 +410,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!firebaseUser || !firebaseUser.emailVerified) {
       setDataLoading(false);
       setRemindersLoaded(false);
+      setWorkoutsLoaded(false);
       return;
     }
 
     let cancelled = false;
     setDataLoading(true);
     setRemindersLoaded(false);
+    setWorkoutsLoaded(false);
     const uid = firebaseUser.uid;
 
     const cachedProfile = loadCachedProfile(uid);
@@ -418,9 +425,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setProfile(cachedProfile);
       setDataLoading(false);
     }
+    const legacyIdMap: Record<string, string> = {
+      'chest-supported-row-machine': 'galileo-seated-row-machine',
+    };
+    const resolveExerciseId = (id: string) => legacyIdMap[id] || id;
+    const builtinById = new Map(BUILTIN_EXERCISES.map((ex) => [ex.id, ex]));
+    const normalizeActiveSession = (session: ActiveWorkoutSession): ActiveWorkoutSession => ({
+      ...session,
+      exercises: session.exercises.map((ex) => {
+        const resolvedId = resolveExerciseId(ex.exerciseId);
+        const builtin = builtinById.get(resolvedId);
+        return {
+          ...ex,
+          exerciseId: resolvedId,
+          exerciseNameEn: builtin?.nameEn || ex.exerciseNameEn,
+          exerciseNameAr: builtin?.nameAr || ex.exerciseNameAr,
+        };
+      }),
+    });
+
     const localRecovered = loadLocalActiveSession(uid);
     if (localRecovered) {
-      setActiveSession(localRecovered);
+      setActiveSession(normalizeActiveSession(localRecovered));
     }
 
     const unsubs: (() => void)[] = [];
@@ -455,21 +481,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unsubs.push(
           subscribeUserSubcollection<ExerciseNote>(uid, 'exerciseNotes', setExerciseNotesList, 'updatedAt', 'desc')
         );
-        const builtinArById = new Map(BUILTIN_EXERCISES.map((ex) => [ex.id, ex.nameAr]));
         unsubs.push(
           subscribeUserSubcollection<WorkoutTemplate>(
             uid,
             'workouts',
-            (items) =>
+            (items) => {
               setWorkouts(
                 items.map((w) => ({
                   ...w,
-                  exercises: w.exercises.map((ex) => ({
-                    ...ex,
-                    exerciseNameAr: builtinArById.get(ex.exerciseId) || ex.exerciseNameAr,
-                  })),
+                  exercises: w.exercises.map((ex) => {
+                    const resolvedId = resolveExerciseId(ex.exerciseId);
+                    const builtin = builtinById.get(resolvedId);
+                    return {
+                      ...ex,
+                      exerciseId: resolvedId,
+                      exerciseNameEn: builtin?.nameEn || ex.exerciseNameEn,
+                      exerciseNameAr: builtin?.nameAr || ex.exerciseNameAr,
+                    };
+                  }),
                 }))
-              ),
+              );
+              setWorkoutsLoaded(true);
+            },
             'updatedAt',
             'desc'
           )
@@ -480,13 +513,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unsubs.push(
           subscribeActiveSession(uid, (remoteSession) => {
             if (remoteSession) {
-              setActiveSession(remoteSession);
+              setActiveSession(normalizeActiveSession(remoteSession));
             } else {
               const cached = loadLocalActiveSession(uid);
               if (cached) {
-                setActiveSession(cached);
+                const normalizedCached = normalizeActiveSession(cached);
+                setActiveSession(normalizedCached);
                 if (navigator.onLine) {
-                  createActiveSession(uid, cached).catch(() => {
+                  createActiveSession(uid, normalizedCached).catch(() => {
                     // Keep local recovery intact
                   });
                 }
@@ -504,10 +538,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               setSessions(
                 items.map((s) => ({
                   ...s,
-                  exercises: s.exercises.map((ex) => ({
-                    ...ex,
-                    exerciseNameAr: builtinArById.get(ex.exerciseId) || ex.exerciseNameAr,
-                  })),
+                  exercises: s.exercises.map((ex) => {
+                    const resolvedId = resolveExerciseId(ex.exerciseId);
+                    const builtin = builtinById.get(resolvedId);
+                    return {
+                      ...ex,
+                      exerciseId: resolvedId,
+                      exerciseNameEn: builtin?.nameEn || ex.exerciseNameEn,
+                      exerciseNameAr: builtin?.nameAr || ex.exerciseNameAr,
+                    };
+                  }),
                 }))
               ),
             'completedAt',
@@ -520,10 +560,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             'personalRecords',
             (items) =>
               setPrList(
-                items.map((pr) => ({
-                  ...pr,
-                  exerciseNameAr: builtinArById.get(pr.exerciseId) || pr.exerciseNameAr,
-                }))
+                items.map((pr) => {
+                  const resolvedId = resolveExerciseId(pr.exerciseId);
+                  const builtin = builtinById.get(resolvedId);
+                  return {
+                    ...pr,
+                    exerciseId: resolvedId,
+                    exerciseNameEn: builtin?.nameEn || pr.exerciseNameEn,
+                    exerciseNameAr: builtin?.nameAr || pr.exerciseNameAr,
+                  };
+                })
               ),
             'updatedAt',
             'desc'
@@ -535,10 +581,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             'goals',
             (items) =>
               setGoals(
-                items.map((g) => ({
-                  ...g,
-                  exerciseNameAr: g.exerciseId ? builtinArById.get(g.exerciseId) || g.exerciseNameAr : g.exerciseNameAr,
-                }))
+                items.map((g) => {
+                  const resolvedId = g.exerciseId ? resolveExerciseId(g.exerciseId) : undefined;
+                  const builtin = resolvedId ? builtinById.get(resolvedId) : undefined;
+                  return {
+                    ...g,
+                    exerciseId: resolvedId,
+                    exerciseNameEn: builtin?.nameEn || g.exerciseNameEn,
+                    exerciseNameAr: builtin?.nameAr || g.exerciseNameAr,
+                  };
+                })
               ),
             'updatedAt',
             'desc'
@@ -752,45 +804,112 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return programs.find((p) => p.status === 'active') ?? null;
   }, [programs, profile?.activeProgramId]);
 
-  // Trigger optional daily scheduled workout reminder once per session
+  // Trigger daily schedule & target-muscles workout reminder once per session
   useEffect(() => {
     if (!firebaseUser?.emailVerified || !profile || !activeProgram || activeProgram.status !== 'active') return;
-    if (!remindersLoaded) return;
-    if (!profile.notificationSettings?.programSchedule) return;
+    if (!remindersLoaded || !workoutsLoaded) return;
+    if (profile.notificationSettings?.programSchedule === false) return;
 
     const jsDay = new Date().getDay();
     const mondayIdx = jsDay === 0 ? 6 : jsDay - 1;
     const todaySchedule = activeProgram.scheduledDays[mondayIdx];
-    if (!todaySchedule || todaySchedule.isRestDay || !todaySchedule.workoutName) return;
+    if (!todaySchedule) return;
 
     const todayKey = getLocalDateKey();
-    const guardKey = `ironlog_rem_${firebaseUser.uid}_${todayKey}_${activeProgram.id}`;
+    const alreadyLoggedToday = sessions.some((s) => getLocalDateKey(new Date(s.completedAt)) === todayKey);
+    if (alreadyLoggedToday) return;
+
+    const isRestDay = Boolean(todaySchedule.isRestDay || (!todaySchedule.workoutName && !todaySchedule.workoutId));
+    const matchedWorkout = !isRestDay
+      ? workouts.find((w) => w.id === todaySchedule.workoutId) ||
+        (todaySchedule.workoutName ? workouts.find((w) => w.name === todaySchedule.workoutName) : undefined)
+      : undefined;
+
+    const workoutLabel =
+      todaySchedule.workoutName ||
+      matchedWorkout?.name ||
+      (language === 'ar' ? 'تمرين اليوم' : "Today's Workout");
+
+    const muscleSummary = matchedWorkout
+      ? describeWorkoutMuscles(matchedWorkout.exercises, allExercises)
+      : { muscles: [], exerciseCount: 0, labelAr: '', labelEn: '' };
+
+    const guardKey = `ironlog_rem_${firebaseUser.uid}_${todayKey}_${activeProgram.id}_${isRestDay ? 'rest' : workoutLabel}`;
+    let alreadyNotifiedSession = false;
     try {
-      if (sessionStorage.getItem(guardKey)) return;
-      sessionStorage.setItem(guardKey, '1');
+      alreadyNotifiedSession = sessionStorage.getItem(guardKey) === '1';
+      if (!alreadyNotifiedSession) {
+        sessionStorage.setItem(guardKey, '1');
+      }
     } catch {
       // ignore
     }
 
-    const alreadyLoggedToday = sessions.some((s) => getLocalDateKey(new Date(s.completedAt)) === todayKey);
-    if (alreadyLoggedToday) return;
+    const remId = `sched-${todayKey}-${activeProgram.id}`
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 120);
 
-    const remId = `sched-${todayKey}-${activeProgram.id}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+    const titleAr = isRestDay
+      ? `جدول اليوم: يوم راحة واستشفاء`
+      : `تمرين اليوم: ${workoutLabel}`.slice(0, 120);
+    const titleEn = isRestDay
+      ? `Today's Schedule: Rest & Recovery`
+      : `Today's Workout: ${workoutLabel}`.slice(0, 120);
+
+    const messageAr = isRestDay
+      ? `اليوم مخصص للراحة والاستشفاء العضلي حسب تقسيم «${activeProgram.name}».`
+      : muscleSummary.labelAr
+        ? `في تقسيم «${activeProgram.name}» اليوم عندك: ${muscleSummary.labelAr} (${muscleSummary.exerciseCount} تمارين).`
+        : `حصتك المجدولة اليوم ضمن برنامج «${activeProgram.name}».`;
+
+    const messageEn = isRestDay
+      ? `Today is a scheduled rest and recovery day in "${activeProgram.name}".`
+      : muscleSummary.labelEn
+        ? `In "${activeProgram.name}", today targets: ${muscleSummary.labelEn} (${muscleSummary.exerciseCount} exercises).`
+        : `Scheduled today in your active program "${activeProgram.name}".`;
+
     const exists = reminders.some((r) => r.id === remId);
     if (!exists) {
       createReminder(firebaseUser.uid, {
         id: remId,
         type: 'program_schedule',
-        titleEn: `Today's scheduled session: ${todaySchedule.workoutName}`,
-        titleAr: `حصة اليوم المجدولة: ${todaySchedule.workoutName}`,
-        messageEn: `Part of your active program "${activeProgram.name}".`,
-        messageAr: `ضمن برنامجك التدريبي النشط «${activeProgram.name}».`,
+        titleEn: titleEn.slice(0, 120),
+        titleAr: titleAr.slice(0, 120),
+        messageEn: messageEn.slice(0, 300),
+        messageAr: messageAr.slice(0, 300),
         read: false,
       }).catch(() => {
         // non-blocking
       });
     }
-  }, [firebaseUser?.uid, firebaseUser?.emailVerified, profile, activeProgram, sessions, reminders, remindersLoaded]);
+
+    if (!alreadyNotifiedSession && !isRestDay && !isCoach) {
+      showToast(language === 'ar' ? `${titleAr} — ${messageAr}` : `${titleEn} — ${messageEn}`, 'info');
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification(language === 'ar' ? titleAr : titleEn, {
+            body: language === 'ar' ? messageAr : messageEn,
+          });
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [
+    firebaseUser?.uid,
+    firebaseUser?.emailVerified,
+    profile,
+    isCoach,
+    activeProgram,
+    workouts,
+    workoutsLoaded,
+    allExercises,
+    sessions,
+    reminders,
+    remindersLoaded,
+    language,
+    showToast,
+  ]);
 
   // Automatic Athlete Subscription Expiry Alert (approaching <= 5 days or expired)
   useEffect(() => {
@@ -949,24 +1068,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // ignore storage failure
     }
 
-    const previewNames = [...expired, ...expiringSoon]
+    const previewItemsAr = [...expired, ...expiringSoon]
       .slice(0, 3)
-      .map((x) => x.sub.memberName)
+      .map((x) => {
+        const statusTag =
+          x.info.state === 'expired'
+            ? 'منتهي'
+            : x.info.daysLeft === 0
+              ? 'اليوم'
+              : `${x.info.daysLeft}ي`;
+        return `${x.sub.memberName} (${statusTag})`;
+      })
       .filter(Boolean)
       .join('، ');
-    const previewNamesEn = [...expired, ...expiringSoon]
+    const previewItemsEn = [...expired, ...expiringSoon]
       .slice(0, 3)
-      .map((x) => x.sub.memberName)
+      .map((x) => {
+        const statusTag =
+          x.info.state === 'expired'
+            ? 'expired'
+            : x.info.daysLeft === 0
+              ? 'today'
+              : `${x.info.daysLeft}d`;
+        return `${x.sub.memberName} (${statusTag})`;
+      })
       .filter(Boolean)
       .join(', ');
 
     const titleAr = `تنبيه الاشتراكات (${totalAttention} عضو بحاجة لمتابعة)`;
     const titleEn = `Subscription Alert (${totalAttention} member${totalAttention === 1 ? '' : 's'})`;
     const messageAr = `منتهي: ${expired.length} · ينتهي قريباً (≤5 أيام): ${expiringSoon.length}${
-      previewNames ? ` — ${previewNames}` : ''
+      previewItemsAr ? ` — ${previewItemsAr}` : ''
     }`;
     const messageEn = `Expired: ${expired.length} · Expiring soon (≤5d): ${expiringSoon.length}${
-      previewNamesEn ? ` — ${previewNamesEn}` : ''
+      previewItemsEn ? ` — ${previewItemsEn}` : ''
     }`;
 
     const existsInReminders = reminders.some((r) => r.id === remId);
@@ -1008,6 +1143,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     language,
     showToast,
   ]);
+
+  // Auto-sync athleteUid onto Gym Subscriptions & pre-assigned Coach Courses when a linked roster member has claimed their account
+  useEffect(() => {
+    if (!firebaseUser?.emailVerified || !isCoach) return;
+    if (coachRoster.length === 0) return;
+
+    const uidByLinkId = new Map<string, string>();
+    for (const link of coachRoster) {
+      if (link.id && link.athleteUid) {
+        uidByLinkId.set(link.id, link.athleteUid);
+      }
+    }
+    if (uidByLinkId.size === 0) return;
+
+    for (const sub of gymSubscriptions) {
+      if (!sub.athleteUid && sub.linkId) {
+        const resolvedUid = uidByLinkId.get(sub.linkId);
+        if (resolvedUid) {
+          void syncSubscriptionAthleteUid(firebaseUser.uid, sub.id, resolvedUid);
+        }
+      }
+    }
+
+    for (const assignment of coachAssignments) {
+      if (!assignment.athleteUid && assignment.linkId && assignment.status !== 'archived') {
+        const resolvedUid = uidByLinkId.get(assignment.linkId);
+        if (resolvedUid) {
+          void syncAssignmentAthleteUid(firebaseUser.uid, assignment.id, resolvedUid);
+        }
+      }
+    }
+  }, [firebaseUser?.uid, firebaseUser?.emailVerified, isCoach, coachRoster, gymSubscriptions, coachAssignments]);
 
   const setLanguage = useCallback(
     async (lang: Language) => {
@@ -1068,7 +1235,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const openExerciseDetail = useCallback((exerciseId: string) => {
-    setSelectedExerciseId(exerciseId);
+    setSelectedExerciseId(exerciseId === 'chest-supported-row-machine' ? 'galileo-seated-row-machine' : exerciseId);
     setActiveSectionState('exercises');
   }, []);
 
@@ -1077,7 +1244,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const openExercisePreview = useCallback((exerciseId: string) => {
-    setPreviewExerciseId(exerciseId);
+    setPreviewExerciseId(exerciseId === 'chest-supported-row-machine' ? 'galileo-seated-row-machine' : exerciseId);
   }, []);
 
   const closeExercisePreview = useCallback(() => {

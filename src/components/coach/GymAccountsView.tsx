@@ -120,6 +120,7 @@ export const GymAccountsView: React.FC<GymAccountsViewProps> = ({
   const [notes, setNotes] = useState('');
   const [savingSub, setSavingSub] = useState(false);
   const [sendingAlertId, setSendingAlertId] = useState<string | null>(null);
+  const [sendingAllAlerts, setSendingAllAlerts] = useState(false);
   const [promotingSubId, setPromotingSubId] = useState<string | null>(null);
   const [localMigrationTab, setLocalMigrationTab] = useState<'register' | 'migrate' | null>(null);
 
@@ -496,6 +497,40 @@ export const GymAccountsView: React.FC<GymAccountsViewProps> = ({
     }
   };
 
+  const handleSendAllExpiryAlerts = async () => {
+    if (!firebaseUser) return;
+    const targets = alertItems.filter((item) => Boolean(item.sub.athleteUid));
+    if (targets.length === 0) {
+      showToast(
+        isAr
+          ? 'لا يوجد مشتركين مرتبطين بالتطبيق ضمن قائمة التنبيهات'
+          : 'No app-linked members in the expiry list',
+        'info'
+      );
+      return;
+    }
+    setSendingAllAlerts(true);
+    try {
+      const coachDisplayName = profile?.displayName || (isAr ? 'الكابتن' : 'Coach');
+      const results = await Promise.allSettled(
+        targets.map((item) =>
+          sendSubscriptionExpiryAlert(firebaseUser.uid, coachDisplayName, item.sub)
+        )
+      );
+      const sentCount = results.filter((r) => r.status === 'fulfilled').length;
+      showToast(
+        isAr
+          ? `تم إرسال تنبيه الاشتراك إلى ${sentCount} لاعب بنجاح`
+          : `Sent expiry alerts to ${sentCount} athlete(s)`,
+        sentCount > 0 ? 'success' : 'error'
+      );
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setSendingAllAlerts(false);
+    }
+  };
+
   const handlePromoteToAppRoster = async (sub: GymSubscriptionRecord) => {
     if (!firebaseUser) return;
     setPromotingSubId(sub.id);
@@ -752,12 +787,29 @@ export const GymAccountsView: React.FC<GymAccountsViewProps> = ({
       {/* Expiry Alerts Strip */}
       {alertItems.length > 0 && (
         <section className="bg-amber-500/8 border border-amber-500/30 rounded-2xl p-4 space-y-2.5">
-          <h3 className="text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-2">
-            <CalendarClock className="w-4 h-4" />
-            {isAr
-              ? `اشتراكات منتهية أو قريبة الانتهاء (${alertItems.length})`
-              : `Expiring / Expired Subscriptions (${alertItems.length})`}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <CalendarClock className="w-4 h-4" />
+              {isAr
+                ? `اشتراكات منتهية أو قريبة الانتهاء (${alertItems.length})`
+                : `Expiring / Expired Subscriptions (${alertItems.length})`}
+            </h3>
+            {alertItems.some((item) => Boolean(item.sub.athleteUid)) && (
+              <button
+                type="button"
+                disabled={sendingAllAlerts}
+                onClick={() => void handleSendAllExpiryAlerts()}
+                className="min-h-[32px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                {sendingAllAlerts
+                  ? '...'
+                  : isAr
+                    ? 'تنبيه الكل'
+                    : 'Notify All Linked'}
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {alertItems.slice(0, 4).map(({ sub, daysLeft, effectiveState }) => (
               <div

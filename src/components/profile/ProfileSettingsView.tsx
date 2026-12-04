@@ -38,6 +38,7 @@ import { formatAppError } from '../../utils/errorMessages';
 import { parseNormalizedNumber, sanitizeNumericText } from '../../utils/numbers';
 import { CoachPermissionsPanel } from '../coach/CoachPermissionsPanel';
 import { OfflineAppCard } from '../common/PWAStatusControls';
+import { LegalModal, LegalTab } from '../common/LegalModal';
 
 const DEFAULT_NOTIFICATIONS: NotificationSettings = {
   scheduledWorkout: true,
@@ -79,6 +80,7 @@ export const ProfileSettingsView: React.FC = () => {
   } = useApp();
 
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [heightCm, setHeightCm] = useState(profile?.heightCm ? String(profile.heightCm) : '');
   const [weightInput, setWeightInput] = useState(
     profile?.weightKg ? String(toDisplayWeight(profile.weightKg, unit)) : ''
@@ -269,12 +271,27 @@ export const ProfileSettingsView: React.FC = () => {
     }
   };
 
+  const [notifPermission, setNotifPermission] = useState<string>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
+
   const handleRequestBrowserNotifications = async () => {
     if (typeof Notification === 'undefined') return;
     try {
       const perm = await Notification.requestPermission();
+      setNotifPermission(perm);
       if (perm === 'granted') {
-        showToast(t.common.savedSuccess);
+        showToast(
+          language === 'ar' ? 'تم تفعيل إشعارات الجهاز بنجاح' : 'Device notifications enabled',
+          'success'
+        );
+      } else if (perm === 'denied') {
+        showToast(
+          language === 'ar'
+            ? 'الإشعارات محظورة من المتصفح، يمكنك السماح بها من إعدادات الموقع.'
+            : 'Notifications are blocked in your browser site settings.',
+          'info'
+        );
       }
     } catch {
       // Ignore unsupported browser environment
@@ -688,14 +705,26 @@ export const ProfileSettingsView: React.FC = () => {
         <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">{t.profile.notificationsTitle}</h2>
-            {typeof Notification !== 'undefined' && Notification.permission !== 'granted' && (
-              <button
-                type="button"
-                onClick={handleRequestBrowserNotifications}
-                className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-              >
-                {t.profile.enableBrowserNotifs}
-              </button>
+            {notifPermission === 'granted' ? (
+              <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                {language === 'ar' ? 'إشعارات الجهاز مفعّلة ✓' : 'Device notifications active ✓'}
+              </span>
+            ) : notifPermission === 'denied' ? (
+              <span className="text-xs text-amber-600 dark:text-amber-400">
+                {language === 'ar'
+                  ? 'محظورة من المتصفح (اسمح بها من إعدادات الموقع)'
+                  : 'Blocked in browser settings'}
+              </span>
+            ) : (
+              notifPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => void handleRequestBrowserNotifications()}
+                  className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  {t.profile.enableBrowserNotifs}
+                </button>
+              )
             )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -802,6 +831,20 @@ export const ProfileSettingsView: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setLegalTab('privacy')}
+              className="min-h-[40px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium cursor-pointer"
+            >
+              {language === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLegalTab('terms')}
+              className="min-h-[40px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium cursor-pointer"
+            >
+              {language === 'ar' ? 'شروط الاستخدام' : 'Terms of Use'}
+            </button>
             {!isLocalDeviceMode && firebaseUser?.email && (
               <button
                 type="button"
@@ -834,6 +877,12 @@ export const ProfileSettingsView: React.FC = () => {
           onSuccess={() => setInviteCode('')}
         />
       )}
+
+      <LegalModal
+        open={legalTab !== null}
+        initialTab={legalTab || 'privacy'}
+        onClose={() => setLegalTab(null)}
+      />
     </div>
   );
 };

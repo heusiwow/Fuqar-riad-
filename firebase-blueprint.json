@@ -333,6 +333,7 @@
         "weeklyTarget": { "type": "number" },
         "privateNotes": { "type": "string", "maxLength": 1000 },
         "assignedProgramName": { "type": "string", "maxLength": 120 },
+        "assignedAssignmentId": { "type": "string", "maxLength": 128 },
         "lastSessionAt": { "type": "string", "maxLength": 40 },
         "completedSessionsCount": { "type": "number" },
         "recentAdherencePct": { "type": "number" },

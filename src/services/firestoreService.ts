@@ -1608,6 +1608,7 @@ export async function updateCoachingLink(
       | 'weeklyTarget'
       | 'privateNotes'
       | 'assignedProgramName'
+      | 'assignedAssignmentId'
       | 'needsAttention'
       | 'recentAdherencePct'
     >
@@ -1623,6 +1624,7 @@ export async function updateCoachingLink(
   if (updates.weeklyTarget !== undefined) payload.weeklyTarget = clampNumber(updates.weeklyTarget, 1, 14);
   if (updates.privateNotes !== undefined) payload.privateNotes = clampString(updates.privateNotes, 1000);
   if (updates.assignedProgramName !== undefined) payload.assignedProgramName = clampString(updates.assignedProgramName, 120);
+  if (updates.assignedAssignmentId !== undefined) payload.assignedAssignmentId = clampString(updates.assignedAssignmentId, 128);
   if (updates.needsAttention !== undefined) payload.needsAttention = Boolean(updates.needsAttention);
   if (updates.recentAdherencePct !== undefined) payload.recentAdherencePct = clampNumber(updates.recentAdherencePct, 0, 100);
 
@@ -1807,6 +1809,12 @@ export async function claimCoachInviteCode(
       athleteName: cleanName,
       status: 'active',
     });
+    const pendingAssignments = localGetCollection<CoachAssignment & Record<string, unknown>>('coachAssignments');
+    for (const asgn of pendingAssignments) {
+      if (asgn.linkId === match.id && !asgn.athleteUid) {
+        localPatchCollectionItem('coachAssignments', 'id', asgn.id, { athleteUid });
+      }
+    }
     localUpdateProfile({ coachId: match.coachId, coachName: match.coachName });
     await backfillCoachIdForAthlete(athleteUid, match.coachId);
     return { ...match, athleteUid, athleteName: cleanName, status: 'active' };
@@ -1915,6 +1923,16 @@ export async function claimCoachInviteCode(
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
+    if (data.assignedAssignmentId) {
+      try {
+        await updateDoc(doc(db, 'coachAssignments', data.assignedAssignmentId), {
+          athleteUid,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Fallback coach-side background sync handles older records
+      }
+    }
     await backfillCoachIdForAthlete(athleteUid, data.coachId);
 
     return { ...data, athleteUid, athleteName: cleanName, status: 'active' };
@@ -2040,6 +2058,7 @@ export async function sendCoachAssignment(
     if (assignment.linkId) {
       localPatchCollectionItem('coachingLinks', 'id', assignment.linkId, {
         assignedProgramName: cleanProgName,
+        ...(assignment.athleteUid ? {} : { assignedAssignmentId: assignment.id }),
       });
     }
     if (assignment.athleteUid && assignment.athleteUid !== LOCAL_DEVICE_UID) {
@@ -2104,11 +2123,15 @@ export async function sendCoachAssignment(
       updatedAt: serverTimestamp(),
     });
 
-    if (assignment.athleteUid) {
+    if (assignment.linkId) {
       await updateDoc(doc(db, 'coachingLinks', assignment.linkId), {
         assignedProgramName: cleanProgName,
+        ...(assignment.athleteUid ? {} : { assignedAssignmentId: assignment.id }),
         updatedAt: serverTimestamp(),
       });
+    }
+
+    if (assignment.athleteUid) {
       const remId = generateSafeId('remprog');
       await setDoc(doc(db, 'users', assignment.athleteUid, 'reminders', remId), {
         id: remId,
@@ -2949,6 +2972,81 @@ export async function sendSubscriptionExpiryAlert(
     type: 'checkin',
     text: msgAr,
   });
+}
+
+export async function sendAthleteCoachReminder(params: {
+  coachId: string;
+  coachName: string;
+  athleteUid: string;
+  type: 'scheduled_workout' | 'checkin_reminder' | 'subscription_alert';
+  titleEn: string;
+  titleAr: string;
+  messageEn: string;
+  messageAr: string;
+  chatText?: string;
+}): Promise<void> {
+  const { coachId, coachName, athleteUid, type, titleEn, titleAr, messageEn, messageAr, chatText } = params;
+  if (!athleteUid) return;
+
+  await createReminder(athleteUid, {
+    id: generateSafeId('coachrem'),
+    type,
+    titleEn: clampString(titleEn, 120) || 'Coach Reminder',
+    titleAr: clampString(titleAr, 120) || 'تذكير من الكابتن',
+    messageEn: clampString(messageEn, 300) || 'Check your training schedule.',
+    messageAr: clampString(messageAr, 300) || 'راجع جدول تدريبك اليوم.',
+    read: false,
+  });
+
+  await sendCoachMessage({
+    coachId,
+    athleteUid,
+    senderId: coachId,
+    senderName: coachName,
+    senderRole: 'coach',
+    type: 'checkin',
+    text: clampString(chatText || messageAr || messageEn, 1400),
+  });
+}
+
+export async function syncSubscriptionAthleteUid(
+  coachId: string,
+  subId: string,
+  athleteUid: string
+): Promise<void> {
+  if (!athleteUid || !subId) return;
+  if (isLocalDeviceUid(coachId) || localGetCollection('gymSubscriptions').some((s) => s.id === subId)) {
+    localPatchCollectionItem('gymSubscriptions', 'id', subId, { athleteUid });
+    return;
+  }
+  try {
+    await updateDoc(doc(db, 'gymSubscriptions', subId), {
+      athleteUid: clampString(athleteUid, 128),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking background sync
+  }
+}
+
+export async function syncAssignmentAthleteUid(
+  coachId: string,
+  assignmentId: string,
+  athleteUid: string
+): Promise<void> {
+  if (!athleteUid || !assignmentId) return;
+  if (isLocalDeviceUid(coachId) || localGetCollection('coachAssignments').some((a) => a.id === assignmentId)) {
+    localPatchCollectionItem('coachAssignments', 'id', assignmentId, { athleteUid });
+    return;
+  }
+  try {
+    await updateDoc(doc(db, 'coachAssignments', assignmentId), {
+      athleteUid: clampString(athleteUid, 128),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking background sync
+  }
 }
 
 // =========================================================================

@@ -37,6 +37,7 @@ import {
 import { formatAppError } from '../../utils/errorMessages';
 import {
   computeMuscleGroupStats,
+  describeWorkoutMuscles,
   detectFatigueAndSpikes,
   evaluateGoalProgress,
   evaluateSubscriptionExpiry,
@@ -151,9 +152,19 @@ export const DashboardView: React.FC = () => {
   const jsDay = new Date().getDay();
   const mondayIdx = jsDay === 0 ? 6 : jsDay - 1;
   const todaySchedule = activeProgram?.scheduledDays[mondayIdx];
-  const todayWorkoutTemplate = todaySchedule?.workoutId
-    ? workouts.find((w) => w.id === todaySchedule.workoutId)
+  const todayWorkoutTemplate = todaySchedule && !todaySchedule.isRestDay
+    ? (todaySchedule.workoutId
+        ? workouts.find((w) => w.id === todaySchedule.workoutId)
+        : undefined) ??
+      (todaySchedule.workoutName
+        ? workouts.find((w) => w.name === todaySchedule.workoutName)
+        : undefined)
     : undefined;
+
+  const todayMuscles = useMemo(() => {
+    const items = activeSession?.exercises ?? todayWorkoutTemplate?.exercises ?? [];
+    return describeWorkoutMuscles(items, allExercises);
+  }, [activeSession?.exercises, todayWorkoutTemplate?.exercises, allExercises]);
 
   const fatigueAlert = useMemo(() => detectFatigueAndSpikes(sessions), [sessions]);
   const pendingAssignments = useMemo(
@@ -472,6 +483,13 @@ export const DashboardView: React.FC = () => {
                   {activeSession.exercises.length} {t.workouts.exercisesInWorkout}
                   {activeSession.programName ? ` · ${activeSession.programName}` : ''}
                 </p>
+                {todayMuscles.labelEn && (
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                    {language === 'ar'
+                      ? `العضلات المستهدفة: ${todayMuscles.labelAr}`
+                      : `Target muscles: ${todayMuscles.labelEn}`}
+                  </p>
+                )}
               </>
             ) : activeProgram ? (
               todaySchedule && !todaySchedule.isRestDay && todaySchedule.workoutName ? (
@@ -485,6 +503,13 @@ export const DashboardView: React.FC = () => {
                       ? ` · ${todayWorkoutTemplate.exercises.length} ${t.workouts.exercisesInWorkout}`
                       : ''}
                   </p>
+                  {todayMuscles.labelEn && (
+                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      {language === 'ar'
+                        ? `عضلات اليوم: ${todayMuscles.labelAr}`
+                        : `Today's muscles: ${todayMuscles.labelEn}`}
+                    </p>
+                  )}
                 </>
               ) : (
                 <>

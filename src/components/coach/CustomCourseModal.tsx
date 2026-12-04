@@ -22,7 +22,12 @@ import {
   tLabel,
   WEEKDAYS,
 } from '../../i18n/translations';
-import { generateSafeId, sendCoachAssignment, updateCoachingLink } from '../../services/firestoreService';
+import {
+  dismissCoachAssignment,
+  generateSafeId,
+  sendCoachAssignment,
+  updateCoachingLink,
+} from '../../services/firestoreService';
 import {
   CoachAssignment,
   CoachingLink,
@@ -38,10 +43,12 @@ import { getLocalDateKey, toDisplayWeight, toStorageKg } from '../../utils/calcu
 import { formatAppError } from '../../utils/errorMessages';
 import { NumericInput } from '../common/NumericInput';
 import { ExerciseThumbnail } from '../exercises/ExerciseThumbnail';
+import { AthleteBundle } from './coachHelpers';
 
 interface CustomCourseModalProps {
   link: CoachingLink;
   existingAssignment?: CoachAssignment | null;
+  athleteBundle?: AthleteBundle | null;
   onClose: () => void;
   onAssigned: (link: CoachingLink, programName: string) => void;
 }
@@ -66,6 +73,7 @@ function buildBlankDays(isAr: boolean): DayDraft[] {
 export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
   link,
   existingAssignment,
+  athleteBundle,
   onClose,
   onAssigned,
 }) => {
@@ -101,6 +109,38 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
     );
   }, [existingAssignment, coachAssignments, link.id, link.athleteUid]);
 
+  const bundleCurrentProgram = useMemo(() => {
+    if (!athleteBundle?.programs?.length) return null;
+    return (
+      athleteBundle.programs.find((p) => p.status === 'active') ||
+      athleteBundle.programs.find((p) => p.status !== 'archived') ||
+      null
+    );
+  }, [athleteBundle]);
+
+  const editableCurrentSource = useMemo(() => {
+    if (latestAthleteAssignment) {
+      return {
+        name: latestAthleteAssignment.programName,
+        programData: latestAthleteAssignment.programData,
+        workoutsPool: [
+          ...(latestAthleteAssignment.workoutsData || []),
+          ...(athleteBundle?.workouts || []),
+        ],
+        notes: latestAthleteAssignment.notes || '',
+      };
+    }
+    if (bundleCurrentProgram) {
+      return {
+        name: bundleCurrentProgram.name,
+        programData: bundleCurrentProgram,
+        workoutsPool: athleteBundle?.workouts || [],
+        notes: bundleCurrentProgram.originNote || '',
+      };
+    }
+    return null;
+  }, [latestAthleteAssignment, bundleCurrentProgram, athleteBundle]);
+
   const [sourceTab, setSourceTab] = useState<'custom' | 'curated' | 'my'>('custom');
   const [courseName, setCourseName] = useState('');
   const [durationWeeks, setDurationWeeks] = useState(6);
@@ -121,6 +161,8 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
   const [selectedMyProgId, setSelectedMyProgId] = useState(programs[0]?.id || '');
 
   const [submitting, setSubmitting] = useState(false);
+  const [confirmUnassign, setConfirmUnassign] = useState(false);
+  const [unassigning, setUnassigning] = useState(false);
 
   const activeDay = days[selectedDayIdx] ?? days[0];
 
@@ -140,21 +182,29 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
       .slice(0, 60);
   }, [allExercises, exSearch, exMuscleFilter]);
 
-  const handleLoadFromAssignment = (assignment: CoachAssignment) => {
+  const handleLoadFromCurrentCourse = () => {
+    if (!editableCurrentSource) return;
     setSourceTab('custom');
-    setCourseName(assignment.programName || '');
-    setDurationWeeks(Math.max(1, Math.min(52, assignment.programData.durationWeeks || 6)));
-    setGoal(assignment.programData.goal || 'hypertrophy');
-    setLevel(assignment.programData.level || 'intermediate');
-    setCoachNotes(assignment.notes || '');
+    setCourseName(editableCurrentSource.name || '');
+    setDurationWeeks(Math.max(1, Math.min(52, editableCurrentSource.programData.durationWeeks || 6)));
+    setGoal(editableCurrentSource.programData.goal || 'hypertrophy');
+    setLevel(editableCurrentSource.programData.level || 'intermediate');
+    setCoachNotes(editableCurrentSource.notes || '');
 
     const workoutsMap = new Map(
-      (assignment.workoutsData || []).map((w) => [w.id, w])
+      editableCurrentSource.workoutsPool.map((w) => [w.id, w])
     );
 
     const nextDays = WEEKDAYS.map((wd) => {
-      const sched = assignment.programData.scheduledDays.find((s) => s.dayIndex === wd.index);
-      const matchedWorkout = sched?.workoutId ? workoutsMap.get(sched.workoutId) : undefined;
+      const sched = editableCurrentSource.programData.scheduledDays.find(
+        (s) => s.dayIndex === wd.index
+      );
+      const matchedWorkout = sched?.workoutId
+        ? workoutsMap.get(sched.workoutId) ??
+          (sched.workoutName
+            ? editableCurrentSource.workoutsPool.find((w) => w.name === sched.workoutName)
+            : undefined)
+        : undefined;
       if (!sched || sched.isRestDay || !matchedWorkout) {
         return {
           dayIndex: wd.index,
@@ -177,9 +227,37 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
     const firstTrain = orderedWeekdays.find((wd) => !nextDays[wd.index]?.isRestDay);
     if (firstTrain) setSelectedDayIdx(firstTrain.index);
     showToast(
-      isAr ? 'تم تحميل الكورس السابق للتعديل عليه بسهولة' : 'Loaded existing course for editing',
+      isAr ? 'تم تحميل الكورس الحالي للتعديل عليه بسهولة' : 'Loaded current course for editing',
       'info'
     );
+  };
+
+  const handleClearDays = () => {
+    setDays(buildBlankDays(isAr));
+    showToast(isAr ? 'تم تصفير جدول الأيام للبدء من جديد' : 'Cleared weekly schedule draft', 'info');
+  };
+
+  const handleUnassignCurrentCourse = async () => {
+    setUnassigning(true);
+    try {
+      const activeAssigned = coachAssignments.filter(
+        (a) =>
+          a.status !== 'archived' &&
+          (a.linkId === link.id || (link.athleteUid && a.athleteUid === link.athleteUid))
+      );
+      await Promise.allSettled(activeAssigned.map((a) => dismissCoachAssignment(a.id)));
+      await updateCoachingLink(link.id, { assignedProgramName: '', assignedAssignmentId: '' });
+      onAssigned(link, '');
+      showToast(
+        isAr ? 'تم إلغاء تعيين الكورس من ملف اللاعب' : 'Unassigned course from athlete profile',
+        'success'
+      );
+      onClose();
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setUnassigning(false);
+    }
   };
 
   const handlePrefillFromTemplate = (tplId: string) => {
@@ -422,10 +500,6 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
           status: 'assigned',
         });
 
-        if (!targetAthleteUid) {
-          await updateCoachingLink(link.id, { assignedProgramName: finalName });
-        }
-
         onAssigned(link, finalName);
         showToast(
           targetAthleteUid
@@ -510,10 +584,6 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
           status: 'assigned',
         });
 
-        if (!targetAthleteUid) {
-          await updateCoachingLink(link.id, { assignedProgramName: finalName });
-        }
-
         onAssigned(link, finalName);
         showToast(
           isAr
@@ -554,10 +624,6 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
         status: 'assigned',
       });
 
-      if (!targetAthleteUid) {
-        await updateCoachingLink(link.id, { assignedProgramName: finalName });
-      }
-
       onAssigned(link, finalName);
       showToast(
         isAr
@@ -590,10 +656,10 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {latestAthleteAssignment && (
+            {editableCurrentSource && (
               <button
                 type="button"
-                onClick={() => handleLoadFromAssignment(latestAthleteAssignment)}
+                onClick={handleLoadFromCurrentCourse}
                 className="min-h-[34px] px-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -613,6 +679,55 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {(editableCurrentSource || link.assignedProgramName) && (
+            <div className="p-3 rounded-xl bg-emerald-500/8 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <p className="font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                  {isAr
+                    ? `الكورس الحالي: ${editableCurrentSource?.name || link.assignedProgramName}`
+                    : `Current course: ${editableCurrentSource?.name || link.assignedProgramName}`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {editableCurrentSource && (
+                  <button
+                    type="button"
+                    onClick={handleLoadFromCurrentCourse}
+                    className="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                  >
+                    {isAr ? 'تحميل للتعديل' : 'Load to Edit'}
+                  </button>
+                )}
+                {confirmUnassign ? (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={unassigning}
+                      onClick={() => void handleUnassignCurrentCourse()}
+                      className="min-h-[30px] px-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold cursor-pointer"
+                    >
+                      {unassigning ? '...' : isAr ? 'تأكيد الإلغاء' : 'Confirm'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmUnassign(false)}
+                      className="min-h-[30px] px-2 rounded-lg border border-neutral-300 dark:border-neutral-700 cursor-pointer"
+                    >
+                      {t.common.cancel}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmUnassign(true)}
+                    className="min-h-[30px] px-2.5 rounded-lg border border-red-500/35 text-red-600 dark:text-red-400 hover:bg-red-500/10 font-medium cursor-pointer"
+                  >
+                    {isAr ? 'إلغاء التعيين' : 'Unassign'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {/* Source Switch */}
           <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800">
             <button
@@ -727,33 +842,43 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
               </div>
 
               {/* 7-Day Schedule Strip (Saturday-first in Arabic while preserving canonical wd.index) */}
-              <div className="flex flex-wrap gap-1.5">
-                {orderedWeekdays.map((wd) => {
-                  const d = days[wd.index];
-                  const isSel = selectedDayIdx === wd.index;
-                  const activeExCount = d.isRestDay ? 0 : d.exercises.length;
-                  return (
-                    <button
-                      key={wd.index}
-                      type="button"
-                      onClick={() => setSelectedDayIdx(wd.index)}
-                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                        isSel
-                          ? 'bg-emerald-600 border-emerald-500 text-white'
-                          : activeExCount > 0
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400'
-                      }`}
-                    >
-                      <span>{isAr ? wd.ar : wd.shortEn}</span>
-                      {activeExCount > 0 && (
-                        <span className="font-mono text-[10px] opacity-85 tabular-nums">
-                          ({activeExCount})
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {orderedWeekdays.map((wd) => {
+                    const d = days[wd.index];
+                    const isSel = selectedDayIdx === wd.index;
+                    const activeExCount = d.isRestDay ? 0 : d.exercises.length;
+                    return (
+                      <button
+                        key={wd.index}
+                        type="button"
+                        onClick={() => setSelectedDayIdx(wd.index)}
+                        className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          isSel
+                            ? 'bg-emerald-600 border-emerald-500 text-white'
+                            : activeExCount > 0
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400'
+                        }`}
+                      >
+                        <span>{isAr ? wd.ar : wd.shortEn}</span>
+                        {activeExCount > 0 && (
+                          <span className="font-mono text-[10px] opacity-85 tabular-nums">
+                            ({activeExCount})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearDays}
+                  className="min-h-[34px] px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 text-[11px] font-medium text-neutral-500 hover:text-red-500 hover:border-red-500/40 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  {isAr ? 'تصفير الأيام' : 'Clear Days'}
+                </button>
               </div>
 
               {/* Active Day Editor */}

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.apexfitness.app',
-  appName: 'APEX',
+  appName: 'FORM',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

@@ -8,8 +8,67 @@ import { GoogleGenAI, Type } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const MODEL_TEXT = 'gemini-4-hydrogen';
+const MODEL_FALLBACK = 'gemini-3.1-flash-lite';
+
+function isTransientAiOverloadError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  return /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|try again later/i.test(raw);
+}
+
+function getHttpStatusForAiError(err: unknown): number {
+  if (isTransientAiOverloadError(err)) return 503;
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  if (/400|INVALID_ARGUMENT/i.test(raw)) return 400;
+  return 500;
+}
+
+function extractReadableAiError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  if (isTransientAiOverloadError(err)) {
+    return 'AI model is temporarily busy (high demand). Please try again in a few seconds.';
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.error?.message) return String(parsed.error.message);
+  } catch {
+    // Not raw JSON
+  }
+  return raw || fallback;
+}
+
+async function generateContentWithRetryFallback(
+  ai: GoogleGenAI,
+  request: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
+) {
+  const attempts: Array<{ model: string; delayMs: number }> = [
+    { model: MODEL_TEXT, delayMs: 0 },
+    { model: MODEL_TEXT, delayMs: 450 },
+    { model: MODEL_FALLBACK, delayMs: 900 },
+    { model: MODEL_FALLBACK, delayMs: 1400 },
+  ];
+
+  let lastError: unknown;
+  for (const attempt of attempts) {
+    if (attempt.delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, attempt.delayMs));
+    }
+    try {
+      const response = await ai.models.generateContent({
+        ...request,
+        model: attempt.model,
+      });
+      return { response, model: attempt.model };
+    } catch (error) {
+      lastError = error;
+      if (!isTransientAiOverloadError(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
+}
 
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -49,13 +108,40 @@ async function startServer() {
     return null;
   };
 
-  const DEFAULT_REMOTE_APK_URL =
+  const DEFAULT_FORM_APK_URL =
+    'https://github.com/heusiwow/Fuqar-riad-/releases/download/latest-apk/FORM.apk';
+  const LEGACY_APK_URL =
     'https://github.com/heusiwow/Fuqar-riad-/releases/download/latest-apk/APEX.apk';
 
-  const getRemoteApkUrl = () =>
-    (process.env.ANDROID_APK_URL || process.env.VITE_ANDROID_APK_URL || DEFAULT_REMOTE_APK_URL).trim();
+  let cachedRemoteApkUrl: { url: string; checkedAt: number } | null = null;
 
-  app.get('/api/apk-status', (_req, res) => {
+  const resolveRemoteApkUrl = async (): Promise<string> => {
+    const configured = (process.env.ANDROID_APK_URL || process.env.VITE_ANDROID_APK_URL || '').trim();
+    if (configured) return configured;
+
+    const now = Date.now();
+    if (cachedRemoteApkUrl && now - cachedRemoteApkUrl.checkedAt < 5 * 60 * 1000) {
+      return cachedRemoteApkUrl.url;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(DEFAULT_FORM_APK_URL, { method: 'HEAD', redirect: 'manual', signal: controller.signal });
+      clearTimeout(timer);
+      if (res.status >= 200 && res.status < 400) {
+        cachedRemoteApkUrl = { url: DEFAULT_FORM_APK_URL, checkedAt: now };
+        return DEFAULT_FORM_APK_URL;
+      }
+    } catch {
+      // Fall through to legacy release asset URL
+    }
+
+    cachedRemoteApkUrl = { url: LEGACY_APK_URL, checkedAt: now };
+    return LEGACY_APK_URL;
+  };
+
+  app.get('/api/apk-status', async (_req, res) => {
     const localApk = findLocalApkPath();
     if (localApk) {
       const stat = fs.statSync(localApk);
@@ -66,7 +152,7 @@ async function startServer() {
       });
       return;
     }
-    const remoteUrl = getRemoteApkUrl();
+    const remoteUrl = await resolveRemoteApkUrl();
     if (remoteUrl) {
       res.json({
         available: true,
@@ -82,7 +168,7 @@ async function startServer() {
     });
   });
 
-  app.get(['/downloads/FORM.apk', '/downloads/APEX.apk'], (req, res) => {
+  app.get(['/downloads/FORM.apk', '/downloads/APEX.apk'], async (req, res) => {
     const requestedName = req.path.endsWith('APEX.apk') ? 'APEX.apk' : 'FORM.apk';
     const localApk = findLocalApkPath();
     if (localApk) {
@@ -91,7 +177,7 @@ async function startServer() {
       res.sendFile(localApk);
       return;
     }
-    const remoteUrl = getRemoteApkUrl();
+    const remoteUrl = await resolveRemoteApkUrl();
     if (remoteUrl) {
       res.redirect(302, remoteUrl);
       return;
@@ -148,8 +234,7 @@ ${JSON.stringify(context).slice(0, 28000)}`;
           }))
         : [];
 
-      const response = await ai.models.generateContent({
-        model: MODEL_TEXT,
+      const { response, model } = await generateContentWithRetryFallback(ai, {
         contents: [
           ...recentHistory,
           { role: 'user', parts: [{ text: message.slice(0, 3000) }] },
@@ -162,11 +247,10 @@ ${JSON.stringify(context).slice(0, 28000)}`;
       res.json({
         reply: response.text ?? '',
         isAiGenerated: true,
-        model: MODEL_TEXT,
+        model,
       });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'AI generation failed';
-      res.status(500).json({ error: msg });
+      res.status(getHttpStatusForAiError(error)).json({ error: extractReadableAiError(error, 'AI generation failed') });
     }
   });
 
@@ -232,8 +316,7 @@ ${JSON.stringify(compactCatalog)}
 
 Create ${safeDaysPerWeek} distinct workout days (workoutDays) matching the weekly frequency, and map a 7-day schedule (dayIndex 0=Monday .. 6=Sunday) assigning each workout day to appropriate days with rest days in between. Include realistic sets (2-5), rep ranges, restSeconds (60-180), targetRpe (6.5-8.5 for general sets; moderate if beginner/youth), progressionApproach, and deloadGuidance. Keep load progression conservative and safe.`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_TEXT,
+      const { response, model } = await generateContentWithRetryFallback(ai, {
         contents: prompt,
         config: {
           systemInstruction:
@@ -319,11 +402,10 @@ Create ${safeDaysPerWeek} distinct workout days (workoutDays) matching the weekl
       res.json({
         draft: parsed,
         isAiGenerated: true,
-        model: MODEL_TEXT,
+        model,
       });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Program generation failed';
-      res.status(500).json({ error: msg });
+      res.status(getHttpStatusForAiError(error)).json({ error: extractReadableAiError(error, 'Program generation failed') });
     }
   });
 
@@ -383,8 +465,7 @@ ${JSON.stringify(compactCatalog)}
 
 Return the modified workouts referencing the exact existing workoutId values from LINKED_WORKOUTS so existing sessions remain intact.`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_TEXT,
+      const { response, model } = await generateContentWithRetryFallback(ai, {
         contents: prompt,
         config: {
           systemInstruction:
@@ -443,11 +524,10 @@ Return the modified workouts referencing the exact existing workoutId values fro
       res.json({
         modification,
         isAiGenerated: true,
-        model: MODEL_TEXT,
+        model,
       });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Program modification failed';
-      res.status(500).json({ error: msg });
+      res.status(getHttpStatusForAiError(error)).json({ error: extractReadableAiError(error, 'Program modification failed') });
     }
   });
 
@@ -485,8 +565,7 @@ Rules:
 - Include "checkInQuestions" (useful questions a coach or athlete can review during weekly check-ins).
 - Never provide medical diagnoses.`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_TEXT,
+      const { response, model } = await generateContentWithRetryFallback(ai, {
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -524,11 +603,10 @@ Rules:
       res.json({
         analysis,
         isAiGenerated: true,
-        model: MODEL_TEXT,
+        model,
       });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Performance analysis failed';
-      res.status(500).json({ error: msg });
+      res.status(getHttpStatusForAiError(error)).json({ error: extractReadableAiError(error, 'Performance analysis failed') });
     }
   });
 

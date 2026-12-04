@@ -44,7 +44,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'incline-dumbbell-press',
     nameEn: 'Incline Dumbbell Press',
-    nameAr: 'ضغط دمبلص عالي',
+    nameAr: 'بنش أعلى دمبلص',
     primaryMuscles: ['chest'],
     secondaryMuscles: ['shoulders', 'triceps'],
     equipment: 'dumbbell',
@@ -81,7 +81,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'cable-chest-fly',
     nameEn: 'Standing Cable Chest Fly',
-    nameAr: 'جمع أسلاك',
+    nameAr: 'جمع اسلاك للاسفل',
     primaryMuscles: ['chest'],
     secondaryMuscles: ['shoulders'],
     equipment: 'cable',
@@ -118,14 +118,14 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'smith-bench-press',
     nameEn: 'Smith Machine Flat Press',
-    nameAr: 'بنش مستوي وسط سميث',
+    nameAr: 'بنش مستوي وسط سمث',
     primaryMuscles: ['chest'],
     secondaryMuscles: ['shoulders', 'triceps'],
     equipment: 'smith_machine',
     category: 'compound',
     difficulty: 'beginner',
     startingPositionEn: 'Center a flat bench inside the Smith machine so the bar aligns over your mid-chest. Retract shoulder blades and grip symmetrically.',
-    startingPositionAr: 'ضع المقعد المستوي في منتصف جهاز السميث بحيث يوازي البار منتصف الصدر. اسحب لوحي الكتف للخلف وأمسك البار بتوازن.',
+    startingPositionAr: 'ضع المقعد المستوي في منتصف جهاز السمث بحيث يوازي البار منتصف الصدر. اسحب لوحي الكتف للخلف وأمسك البار بتوازن.',
     instructionsEn: [
       'Rotate the bar to unhook the safety latches.',
       'Lower the bar smoothly to the mid-chest with elbows angled ~45 degrees.',
@@ -147,7 +147,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'chest-press-machine',
     nameEn: 'Seated Chest Press Machine',
-    nameAr: 'ضغط صدر',
+    nameAr: 'بنش مستوي جهاز اسفل',
     primaryMuscles: ['chest'],
     secondaryMuscles: ['shoulders', 'triceps'],
     equipment: 'machine',
@@ -264,7 +264,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
     ],
     safetyEn: 'Maintain a braced neutral lower back throughout every rep.',
     safetyAr: 'حافظ على استقامة وشد أسفل الظهر طوال جميع التكرارات.',
-    alternativeIds: ['chest-supported-row-machine', 'single-arm-dumbbell-row', 'seated-cable-row']
+    alternativeIds: ['galileo-seated-row-machine', 'single-arm-dumbbell-row', 'seated-cable-row']
   },
   {
     id: 'lat-pulldown',
@@ -328,7 +328,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
     commonMistakesAr: ['رفع الكتفين نحو الأذنين أو التأرجح المفرط بالجذع للأمام والخلف.'],
     safetyEn: 'Keep lumbar spine braced and stable throughout the set.',
     safetyAr: 'حافظ على ثبات واستقامة أسفل الظهر طوال الجولة.',
-    alternativeIds: ['barbell-bent-over-row', 'single-arm-dumbbell-row', 'chest-supported-row-machine']
+    alternativeIds: ['barbell-bent-over-row', 'single-arm-dumbbell-row', 'galileo-seated-row-machine']
   },
   {
     id: 'single-arm-dumbbell-row',
@@ -389,31 +389,41 @@ export const BUILTIN_EXERCISES: Exercise[] = [
     alternativeIds: ['lat-pulldown', 'resistance-band-row']
   },
   {
-    id: 'chest-supported-row-machine',
-    nameEn: 'Chest-Supported Row Machine',
-    nameAr: 'سحب زوجي إسناد صدر',
+    id: 'galileo-seated-row-machine',
+    nameEn: 'Chest-Supported Seated Row Machine (Galileo)',
+    nameAr: 'سحب زوجي اسناد الصدر',
     primaryMuscles: ['back'],
-    secondaryMuscles: ['biceps', 'shoulders'],
+    secondaryMuscles: ['shoulders', 'biceps', 'forearms'],
     equipment: 'machine',
     category: 'compound',
     difficulty: 'beginner',
-    startingPositionEn: 'Adjust seat and chest pad so your chest rests firmly on the support while reaching handles comfortably.',
-    startingPositionAr: 'اضبط المقعد ومسند الصدر بحيث يستند صدرك بثبات مع وصول اليدين للمقابض براحة.',
+    startingPositionEn: 'Select your weight on the stack (if using add-on plates, place them cleanly around the stem between guide rods). Sit upright with your chest braced against the front pad, press the foot pedal down to raise the dual handles to starting position, and grasp both handles firmly.',
+    startingPositionAr: 'اختر الوزن المناسب على الجهاز (وفي حال استخدام أوزان إضافية ضعها بين قضبان التوجيه المخصصة). اجلس باستقامة مع إلصاق الصدر بالمسند الأمامي، اضغط دواسة القدم للأسفل لرفع المقابض إلى وضع البداية، وأمسك المقبضين بإحكام.',
     instructionsEn: [
-      'Pull handles back, squeezing mid-back and lats together.',
-      'Control the eccentric return until shoulder blades protract cleanly.'
+      'Remove your feet from the foot pedal while keeping your back straight and chest braced firmly on the pad.',
+      'Pull the dual handles smoothly into your midsection, squeezing your mid-back and shoulder blades together.',
+      'Pause briefly, then lower the resistance forward with a smooth, controlled movement. May also be performed unilaterally, alternating one arm at a time.',
+      'To exit the machine, press the foot pedal down, remove hands from handles, and slowly raise feet to return the weight stack to starting position.'
     ],
     instructionsAr: [
-      'اسحب المقابض للخلف مع عصر منتصف الظهر ولوحي الكتف.',
-      'تحكم في الرجوع للأمام حتى تمدد لوحي الكتف بالكامل.'
+      'ارفع قدميك عن الدواسة مع الحفاظ على استقامة الظهر وثبات الصدر على المسند.',
+      'اسحب المقبضين بسلاسة نحو منتصف الجذع مع عصر منتصف الظهر ولوحي الكتف.',
+      'توقف لحظة ثم أرجع المقاومة للأمام بحركة سلسة ومتحكم بها (يمكن أيضاً أداء التمرين بذراع واحدة بالتناوب).',
+      'عند الانتهاء والخروج من الجهاز، اضغط دواسة القدم للأسفل، اترك المقابض بيديك، ثم ارفع قدميك ببطء لإعادة الأوزان إلى وضع البداية.'
     ],
-    breathingEn: 'Exhale on pull, inhale on return.',
-    breathingAr: 'زفير عند السحب، شهيق عند الرجوع.',
-    commonMistakesEn: ['Lifting the chest off the pad to gain momentum.'],
-    commonMistakesAr: ['رفع الصدر عن المسند للاستعانة بالظهر السفلي.'],
-    safetyEn: 'Keep ribcage glued to the pad to isolate upper and mid-back.',
-    safetyAr: 'أبقِ الصدر ملاصقاً للمسند لعزل عضلات الظهر بأمان.',
-    alternativeIds: ['seated-cable-row', 'barbell-bent-over-row']
+    breathingEn: 'Exhale smoothly on the pull toward your midsection; inhale as you return the handles forward under control.',
+    breathingAr: 'زفير بسلاسة عند سحب المقابض نحو البطن، وشهيق عند إرجاع المقاومة للأمام بتحكم.',
+    commonMistakesEn: [
+      'Letting go of the handles without pressing the foot pedal down first when exiting, slamming the weight stack.',
+      'Lifting your chest off the pad or rounding your spine to heave heavier weight.'
+    ],
+    commonMistakesAr: [
+      'ترك المقابض فجأة دون الضغط على دواسة القدم أولاً عند الخروج مما يسبب ارتطام الأوزان.',
+      'رفع الصدر عن المسند أو تقويس الظهر للاستعانة بالاندفاع عند السحب.'
+    ],
+    safetyEn: 'Always press the foot pedal down both to lift the handles into starting reach and before releasing the handles to exit gently.',
+    safetyAr: 'استخدم دواسة القدم دائماً لرفع المقابض عند البداية ولإرجاع الأوزان برفق قبل ترك المقابض عند النزول.',
+    alternativeIds: ['seated-cable-row', 'barbell-bent-over-row', 'single-arm-dumbbell-row']
   },
   {
     id: 'resistance-band-row',
@@ -511,7 +521,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'dumbbell-lateral-raise',
     nameEn: 'Dumbbell Lateral Raise',
-    nameAr: 'نشر جانبي دمبلص',
+    nameAr: 'نشر دمبلص الجانب',
     primaryMuscles: ['shoulders'],
     secondaryMuscles: [],
     equipment: 'dumbbell',
@@ -602,14 +612,14 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'smith-overhead-press',
     nameEn: 'Smith Machine Seated Shoulder Press',
-    nameAr: 'ضغط أكتاف أمامي سميث',
+    nameAr: 'ضغط أكتاف أمامي سمث',
     primaryMuscles: ['shoulders'],
     secondaryMuscles: ['triceps'],
     equipment: 'smith_machine',
     category: 'compound',
     difficulty: 'beginner',
     startingPositionEn: 'Position an upright bench inside the Smith machine so the bar travels smoothly just in front of your chin.',
-    startingPositionAr: 'ضع مقعداً عمودياً داخل جهاز السميث بحيث يتحرك البار أمام الذقن مباشرة.',
+    startingPositionAr: 'ضع مقعداً عمودياً داخل جهاز السمث بحيث يتحرك البار أمام الذقن مباشرة.',
     instructionsEn: [
       'Unlatch the bar and lower smoothly to chin/upper-chest level.',
       'Press directly upward until arms are near full extension.'
@@ -656,7 +666,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'rear-delt-machine-fly',
     nameEn: 'Reverse Pec Deck Rear Delt Fly',
-    nameAr: 'نشر فلاي خلفي',
+    nameAr: 'فلاي فراشه',
     primaryMuscles: ['shoulders'],
     secondaryMuscles: ['back'],
     equipment: 'machine',
@@ -685,7 +695,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'barbell-bicep-curl',
     nameEn: 'Standing Barbell Curl',
-    nameAr: 'كيرل بار واقف',
+    nameAr: 'كيرل بار وسط',
     primaryMuscles: ['biceps'],
     secondaryMuscles: ['forearms'],
     equipment: 'barbell',
@@ -741,7 +751,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'hammer-curl',
     nameEn: 'Dumbbell Hammer Curl',
-    nameAr: 'كيرل مطرقة (هامر)',
+    nameAr: 'كيرل مطرقه',
     primaryMuscles: ['biceps'],
     secondaryMuscles: ['forearms'],
     equipment: 'dumbbell',
@@ -768,7 +778,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'cable-bicep-curl',
     nameEn: 'Low-Pulley Cable Curl',
-    nameAr: 'كيرل سلك',
+    nameAr: 'كيرل سلك واقف وسط',
     primaryMuscles: ['biceps'],
     secondaryMuscles: ['forearms'],
     equipment: 'cable',
@@ -934,7 +944,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'bench-dips',
     nameEn: 'Bench Tricep Dips',
-    nameAr: 'غطس تراي مقعد',
+    nameAr: 'تراي مقعد',
     primaryMuscles: ['triceps'],
     secondaryMuscles: ['chest', 'shoulders'],
     equipment: 'bodyweight',
@@ -1054,7 +1064,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'barbell-back-squat',
     nameEn: 'Barbell Back Squat',
-    nameAr: 'دبني بار',
+    nameAr: 'دبني اعتيادي',
     primaryMuscles: ['quadriceps', 'glutes'],
     secondaryMuscles: ['hamstrings'],
     equipment: 'barbell',
@@ -1172,7 +1182,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'smith-squat',
     nameEn: 'Smith Machine Squat',
-    nameAr: 'دبني سميث',
+    nameAr: 'دبني سمث',
     primaryMuscles: ['quadriceps'],
     secondaryMuscles: ['glutes', 'hamstrings'],
     equipment: 'smith_machine',
@@ -1398,14 +1408,14 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'smith-standing-calf-raise',
     nameEn: 'Smith Machine Calf Raise',
-    nameAr: 'كولف واقف سميث',
+    nameAr: 'كولف واقف سمث',
     primaryMuscles: ['calves'],
     secondaryMuscles: [],
     equipment: 'smith_machine',
     category: 'isolation',
     difficulty: 'beginner',
     startingPositionEn: 'Place a stable calf block or plates under the Smith bar. Rest bar on traps and stand with balls of feet on the block edge.',
-    startingPositionAr: 'ضع منصة مرتفعة ثابتة أسفل بار السميث، وضع البار على الكتفين ومقدمة القدمين على حافة المنصة.',
+    startingPositionAr: 'ضع منصة مرتفعة ثابتة أسفل بار السمث، وضع البار على الكتفين ومقدمة القدمين على حافة المنصة.',
     instructionsEn: [
       'Lower heels slowly into a deep stretch, pause briefly, then press all the way up onto toes.'
     ],
@@ -1639,7 +1649,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'pec-deck-machine',
     nameEn: 'Pec Deck Machine Fly',
-    nameAr: 'فلاي فراشة (جمع صدر)',
+    nameAr: 'فلاي صدر',
     primaryMuscles: ['chest'],
     secondaryMuscles: ['shoulders'],
     equipment: 'machine',
@@ -1674,7 +1684,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   {
     id: 'chest-dips',
     nameEn: 'Parallel Bar Chest Dips',
-    nameAr: 'غطس متوازي صدر',
+    nameAr: 'متوازي',
     primaryMuscles: ['chest', 'triceps'],
     secondaryMuscles: ['shoulders'],
     equipment: 'bodyweight',
@@ -1774,7 +1784,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
     ],
     safetyEn: 'Lighter weights can rest on low blocks so the bar clears mid-shin height cleanly.',
     safetyAr: 'استخدم قوالب رفع تحت الأوزان الخفيفة للحفاظ على الارتفاع الصحيح للبار.',
-    alternativeIds: ['barbell-bent-over-row', 'chest-supported-row-machine', 'seated-cable-row']
+    alternativeIds: ['barbell-bent-over-row', 'galileo-seated-row-machine', 'seated-cable-row']
   },
   {
     id: 'conventional-deadlift',
