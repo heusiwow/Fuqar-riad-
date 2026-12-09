@@ -2,15 +2,19 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   BookOpenCheck,
   CheckCircle2,
   Copy,
+  Dumbbell,
   Edit3,
   Eye,
   Layers,
   Pause,
   Play,
   Plus,
+  Search,
   Trash2,
   UserCheck,
   X,
@@ -25,6 +29,7 @@ import {
   DIFFICULTY_LABELS,
   formatArabicCount,
   GOAL_LABELS,
+  MUSCLE_LABELS,
   PROGRAM_STATUS_LABELS,
   SPLIT_LABELS,
   tLabel,
@@ -42,11 +47,13 @@ import {
 } from '../../services/firestoreService';
 import {
   DifficultyLevel,
+  MuscleGroup,
   ProgramDaySchedule,
   SplitType,
   TrainingGoal,
   TrainingPhilosophy,
   TrainingProgram,
+  WorkoutExerciseItem,
 } from '../../types/ironlog';
 import { getLocalDateKey } from '../../utils/calculations';
 import { NumericInput } from '../common/NumericInput';
@@ -70,13 +77,13 @@ export const ProgramsView: React.FC = () => {
     activeOrg,
     language,
     t,
+    allExercises,
     programs,
     activeProgram,
     workouts,
     coachAssignments,
     openExercisePreview,
     startWorkoutFromTemplate,
-    setActiveSection,
     showToast,
   } = useApp();
 
@@ -92,6 +99,33 @@ export const ProgramsView: React.FC = () => {
   const [splitType, setSplitType] = useState<SplitType>('push_pull_legs');
   const [scheduledDays, setScheduledDays] = useState<ProgramDaySchedule[]>(buildDefaultDays());
   const [saving, setSaving] = useState(false);
+
+  // Inline day workout / exercise editor inside program builder
+  const [editingDayIdx, setEditingDayIdx] = useState<number | null>(null);
+  const [dayDraftName, setDayDraftName] = useState('');
+  const [dayDraftExercises, setDayDraftExercises] = useState<WorkoutExerciseItem[]>([]);
+  const [dayPickerOpen, setDayPickerOpen] = useState(false);
+  const [dayExSearch, setDayExSearch] = useState('');
+  const [dayExMuscle, setDayExMuscle] = useState<MuscleGroup | 'all'>('all');
+  const [savingDayIdx, setSavingDayIdx] = useState<number | null>(null);
+
+  const filteredDayExercises = useMemo(() => {
+    const q = dayExSearch.trim().toLowerCase();
+    return allExercises.filter((ex) => {
+      if (dayExMuscle !== 'all' && !ex.primaryMuscles.includes(dayExMuscle)) return false;
+      if (!q) return true;
+      return (
+        ex.nameEn.toLowerCase().includes(q) ||
+        ex.nameAr.toLowerCase().includes(q) ||
+        ex.equipment.toLowerCase().includes(q)
+      );
+    });
+  }, [allExercises, dayExSearch, dayExMuscle]);
+
+  const orderedWeekdayIndices = useMemo(
+    () => (language === 'ar' ? [5, 6, 0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6]),
+    [language]
+  );
 
   // Program Library filters & preview modal
   const [libLevel, setLibLevel] = useState<DifficultyLevel | 'all'>('all');
@@ -141,6 +175,10 @@ export const ProgramsView: React.FC = () => {
       setSplitType('push_pull_legs');
       setScheduledDays(buildDefaultDays());
     }
+    setEditingDayIdx(null);
+    setDayPickerOpen(false);
+    setDayExSearch('');
+    setDayExMuscle('all');
     setBuilderOpen(true);
   };
 
@@ -264,13 +302,137 @@ export const ProgramsView: React.FC = () => {
     );
   };
 
+  const openDayExerciseEditor = (idx: number) => {
+    if (editingDayIdx === idx) {
+      setEditingDayIdx(null);
+      setDayPickerOpen(false);
+      return;
+    }
+    const day = scheduledDays[idx];
+    const existingWorkout = day?.workoutId
+      ? workouts.find((w) => w.id === day.workoutId)
+      : undefined;
+    const defaultDayLabel = language === 'ar' ? WEEKDAYS[idx].ar : WEEKDAYS[idx].en;
+    setEditingDayIdx(idx);
+    setDayDraftName(existingWorkout?.name || day?.workoutName || defaultDayLabel);
+    setDayDraftExercises(
+      existingWorkout ? existingWorkout.exercises.map((ex) => ({ ...ex })) : []
+    );
+    setDayPickerOpen(!existingWorkout || existingWorkout.exercises.length === 0);
+    setDayExSearch('');
+    setDayExMuscle('all');
+  };
+
+  const addExerciseToDayDraft = (exerciseId: string) => {
+    const ex = allExercises.find((e) => e.id === exerciseId);
+    if (!ex) return;
+    setDayDraftExercises((prev) => [
+      ...prev,
+      {
+        itemId: generateSafeId('wex'),
+        exerciseId: ex.id,
+        exerciseNameEn: ex.nameEn,
+        exerciseNameAr: ex.nameAr,
+        sets: 3,
+        warmupSets: 0,
+        targetRepsMin: 8,
+        targetRepsMax: 12,
+        restSeconds: 90,
+        technique: 'standard',
+        supersetGroup: '',
+        notes: '',
+      },
+    ]);
+  };
+
+  const updateDayDraftItem = (itemId: string, patch: Partial<WorkoutExerciseItem>) => {
+    setDayDraftExercises((prev) =>
+      prev.map((it) => (it.itemId === itemId ? { ...it, ...patch } : it))
+    );
+  };
+
+  const moveDayDraftItem = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= dayDraftExercises.length) return;
+    setDayDraftExercises((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const removeDayDraftItem = (itemId: string) => {
+    setDayDraftExercises((prev) => prev.filter((it) => it.itemId !== itemId));
+  };
+
+  const persistDayDraft = async (idx: number): Promise<ProgramDaySchedule[] | null> => {
+    if (!firebaseUser) return null;
+    const day = scheduledDays[idx];
+    if (!day || day.isRestDay) return scheduledDays;
+    if (dayDraftExercises.length === 0) {
+      showToast(
+        language === 'ar' ? 'أضف تمريناً واحداً على الأقل لهذا اليوم' : 'Add at least one exercise to this day',
+        'error'
+      );
+      return null;
+    }
+
+    setSavingDayIdx(idx);
+    try {
+      const existingWorkout = day.workoutId
+        ? workouts.find((w) => w.id === day.workoutId)
+        : undefined;
+      const wId = existingWorkout ? existingWorkout.id : generateSafeId('wrk');
+      const fallbackTitle = language === 'ar' ? `تمرين ${WEEKDAYS[idx].ar}` : `${WEEKDAYS[idx].en} Workout`;
+      const finalWorkoutName = dayDraftName.trim() || fallbackTitle;
+
+      await saveWorkoutTemplate(
+        firebaseUser.uid,
+        {
+          id: wId,
+          name: finalWorkoutName.slice(0, 120),
+          description: existingWorkout?.description || '',
+          exercises: dayDraftExercises,
+        },
+        Boolean(existingWorkout),
+        profile?.coachId
+      );
+
+      const nextDays = scheduledDays.map((d, i) =>
+        i === idx
+          ? { ...d, isRestDay: false, workoutId: wId, workoutName: finalWorkoutName.slice(0, 120) }
+          : d
+      );
+      setScheduledDays(nextDays);
+      setEditingDayIdx(null);
+      setDayPickerOpen(false);
+      return nextDays;
+    } catch {
+      showToast(t.common.errorGeneric, 'error');
+      return null;
+    } finally {
+      setSavingDayIdx(null);
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser || !name.trim()) return;
     setSaving(true);
     try {
+      let daysToSave = scheduledDays;
+      if (editingDayIdx !== null && !scheduledDays[editingDayIdx]?.isRestDay && dayDraftExercises.length > 0) {
+        const syncedDays = await persistDayDraft(editingDayIdx);
+        if (!syncedDays) {
+          setSaving(false);
+          return;
+        }
+        daysToSave = syncedDays;
+      }
+
       const id = editing ? editing.id : generateSafeId('prg');
-      const trainedDaysCount = scheduledDays.filter((d) => !d.isRestDay && d.workoutId).length;
+      const trainedDaysCount = daysToSave.filter((d) => !d.isRestDay && d.workoutId).length;
       const freq = Math.max(1, trainedDaysCount || weeklyFrequency);
 
       await saveTrainingProgram(
@@ -284,7 +446,7 @@ export const ProgramsView: React.FC = () => {
           weeklyFrequency: freq,
           splitType,
           status: editing ? editing.status : 'active',
-          scheduledDays,
+          scheduledDays: daysToSave,
           completedSessions: editing ? editing.completedSessions : 0,
           startDate: editing?.startDate || getLocalDateKey(),
         },
@@ -479,64 +641,342 @@ export const ProgramsView: React.FC = () => {
           </div>
 
           <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
-            <h2 className="text-base font-semibold">{t.programs.scheduleTitle}</h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <h2 className="text-base font-semibold">{t.programs.scheduleTitle}</h2>
+              <p className="text-xs text-neutral-500">
+                {language === 'ar'
+                  ? 'أزل علامة «يوم راحة» ثم اضغط «إضافة تمارين» لاختيار التمارين مباشرة لكل يوم'
+                  : 'Uncheck Rest Day, then tap Add Exercises or choose a saved workout template'}
+              </p>
+            </div>
             <div className="space-y-2.5">
-              {scheduledDays.map((day, idx) => {
+              {orderedWeekdayIndices.map((idx) => {
+                const day = scheduledDays[idx];
                 const wd = WEEKDAYS[idx];
+                const linkedWorkout = day.workoutId
+                  ? workouts.find((w) => w.id === day.workoutId)
+                  : undefined;
+                const isEditingThisDay = editingDayIdx === idx;
                 return (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3"
                   >
-                    <div className="flex items-center justify-between sm:w-44">
-                      <span className="text-sm font-medium">{language === 'ar' ? wd.ar : wd.en}</span>
-                      <label className="inline-flex items-center gap-1.5 text-xs text-neutral-500 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={day.isRestDay}
-                          onChange={(e) => updateDay(idx, { isRestDay: e.target.checked })}
-                          className="accent-emerald-500"
-                        />
-                        {t.programs.restDay}
-                      </label>
-                    </div>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center justify-between sm:w-44">
+                        <span className="text-sm font-medium">{language === 'ar' ? wd.ar : wd.en}</span>
+                        <label className="inline-flex items-center gap-1.5 text-xs text-neutral-500 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={day.isRestDay}
+                            onChange={(e) => {
+                              updateDay(idx, { isRestDay: e.target.checked });
+                              if (e.target.checked && isEditingThisDay) {
+                                setEditingDayIdx(null);
+                              }
+                            }}
+                            className="accent-emerald-500"
+                          />
+                          {t.programs.restDay}
+                        </label>
+                      </div>
 
-                    {!day.isRestDay && (
-                      workouts.length === 0 ? (
-                        <div className="flex-1 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-700 text-xs">
-                          <span className="text-neutral-500">
-                            {language === 'ar' ? 'لا توجد قوالب تمارين بعد' : 'No workout templates yet'}
-                          </span>
+                      {!day.isRestDay && (
+                        <div className="flex-1 flex flex-wrap items-center gap-2">
+                          {workouts.length > 0 && (
+                            <select
+                              value={day.workoutId || ''}
+                              onChange={(e) => {
+                                const wId = e.target.value;
+                                const matched = workouts.find((w) => w.id === wId);
+                                updateDay(idx, {
+                                  workoutId: wId,
+                                  workoutName: matched ? matched.name : '',
+                                });
+                              }}
+                              className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-sm"
+                            >
+                              <option value="">{t.programs.assignWorkout}...</option>
+                              {workouts.map((w) => (
+                                <option key={w.id} value={w.id}>
+                                  {w.name} ({w.exercises.length})
+                                </option>
+                              ))}
+                            </select>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setActiveSection('workouts')}
-                            className="min-h-[34px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                            onClick={() => openDayExerciseEditor(idx)}
+                            className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                              isEditingThisDay
+                                ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
+                                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                            }`}
                           >
-                            <Plus className="w-3.5 h-3.5" />
-                            {t.workouts.newWorkout}
+                            <Dumbbell className="w-3.5 h-3.5" />
+                            {isEditingThisDay
+                              ? language === 'ar'
+                                ? 'إغلاق التمارين'
+                                : 'Close Exercises'
+                              : linkedWorkout
+                                ? language === 'ar'
+                                  ? `تعديل التمارين (${linkedWorkout.exercises.length})`
+                                  : `Edit Exercises (${linkedWorkout.exercises.length})`
+                                : language === 'ar'
+                                  ? 'إضافة تمارين لهذا اليوم'
+                                  : 'Add Exercises to Day'}
                           </button>
                         </div>
-                      ) : (
-                        <select
-                          value={day.workoutId || ''}
-                          onChange={(e) => {
-                            const wId = e.target.value;
-                            const matched = workouts.find((w) => w.id === wId);
-                            updateDay(idx, {
-                              workoutId: wId,
-                              workoutName: matched ? matched.name : '',
-                            });
-                          }}
-                          className="flex-1 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-sm"
-                        >
-                          <option value="">{t.programs.assignWorkout}...</option>
-                          {workouts.map((w) => (
-                            <option key={w.id} value={w.id}>
-                              {w.name}
-                            </option>
-                          ))}
-                        </select>
-                      )
+                      )}
+                    </div>
+
+                    {!day.isRestDay && isEditingThisDay && (
+                      <div className="p-3.5 rounded-xl bg-white dark:bg-[#17171A] border border-emerald-500/35 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <input
+                            type="text"
+                            value={dayDraftName}
+                            onChange={(e) => setDayDraftName(e.target.value)}
+                            placeholder={
+                              language === 'ar'
+                                ? 'اسم حصة اليوم (مثال: صدر وترايسبس)'
+                                : 'Workout day title (e.g., Chest & Triceps)'
+                            }
+                            className="flex-1 min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-semibold"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setDayPickerOpen((o) => !o)}
+                            className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {dayPickerOpen
+                              ? language === 'ar'
+                                ? `تمت إضافة (${dayDraftExercises.length}) — إخفاء القائمة`
+                                : `Added (${dayDraftExercises.length}) — Hide List`
+                              : `${t.workouts.addExercise} (${dayDraftExercises.length})`}
+                          </button>
+                        </div>
+
+                        {dayPickerOpen && (
+                          <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-emerald-500/35 space-y-2.5">
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <div className="relative flex-1">
+                                <Search className="w-3.5 h-3.5 text-neutral-400 absolute start-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                  type="text"
+                                  value={dayExSearch}
+                                  onChange={(e) => setDayExSearch(e.target.value)}
+                                  placeholder={t.common.searchPlaceholder}
+                                  className="w-full min-h-[36px] ps-8 pe-3 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
+                                />
+                              </div>
+                              <select
+                                value={dayExMuscle}
+                                onChange={(e) => setDayExMuscle(e.target.value as MuscleGroup | 'all')}
+                                className="min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs"
+                              >
+                                <option value="all">{t.common.all}</option>
+                                {(Object.keys(MUSCLE_LABELS) as MuscleGroup[]).map((m) => (
+                                  <option key={m} value={m}>
+                                    {tLabel(MUSCLE_LABELS[m], language)}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="max-h-56 overflow-y-auto divide-y divide-neutral-200/70 dark:divide-neutral-800/70">
+                              {filteredDayExercises.map((ex) => (
+                                <div
+                                  key={ex.id}
+                                  className="py-2 px-1.5 flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <ExerciseThumbnail
+                                      exercise={ex}
+                                      size="sm"
+                                      onClick={() => openExercisePreview(ex.id)}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => addExerciseToDayDraft(ex.id)}
+                                      className="min-w-0 flex-1 text-start cursor-pointer"
+                                    >
+                                      <p className="font-medium truncate">
+                                        {language === 'ar' ? ex.nameAr : ex.nameEn}
+                                      </p>
+                                      <p className="text-[11px] text-neutral-500 truncate">
+                                        {language === 'ar' ? ex.nameEn : ex.nameAr}
+                                      </p>
+                                    </button>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => openExercisePreview(ex.id)}
+                                      className="p-1.5 rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-800 text-neutral-500 cursor-pointer"
+                                      aria-label="Preview"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => addExerciseToDayDraft(ex.id)}
+                                      className="min-h-[30px] px-2.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      {dayDraftExercises.some((d) => d.exerciseId === ex.id)
+                                        ? language === 'ar'
+                                          ? 'مضاف +'
+                                          : 'Added +'
+                                        : t.common.add}
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {dayDraftExercises.length === 0 ? (
+                          <p className="text-xs text-neutral-500 text-center py-4 border border-dashed border-neutral-200 dark:border-neutral-800 rounded-xl">
+                            {language === 'ar'
+                              ? 'اختر التمارين من القائمة أعلاه لإضافتها إلى هذا اليوم.'
+                              : 'Pick exercises above to add them to this training day.'}
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {dayDraftExercises.map((item, exIdx) => (
+                              <div
+                                key={item.itemId}
+                                className="p-2.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="w-5 h-5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
+                                      {exIdx + 1}
+                                    </span>
+                                    <ExerciseThumbnail
+                                      exerciseId={item.exerciseId}
+                                      size="xs"
+                                      onClick={() => openExercisePreview(item.exerciseId)}
+                                    />
+                                    <span className="text-xs font-semibold truncate">
+                                      {language === 'ar' ? item.exerciseNameAr : item.exerciseNameEn}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={exIdx === 0}
+                                      onClick={() => moveDayDraftItem(exIdx, -1)}
+                                      className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-30 cursor-pointer"
+                                      aria-label={t.workouts.moveUp}
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={exIdx === dayDraftExercises.length - 1}
+                                      onClick={() => moveDayDraftItem(exIdx, 1)}
+                                      className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-30 cursor-pointer"
+                                      aria-label={t.workouts.moveDown}
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeDayDraftItem(item.itemId)}
+                                      className="p-1 rounded text-neutral-400 hover:text-red-500 cursor-pointer"
+                                      aria-label={t.common.delete}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-4 gap-2 text-[11px]">
+                                  <div>
+                                    <span className="text-neutral-500 block mb-0.5">{t.workouts.targetSets}</span>
+                                    <NumericInput
+                                      min={1}
+                                      max={25}
+                                      fallbackValue={3}
+                                      value={item.sets}
+                                      onChange={(val) => updateDayDraftItem(item.itemId, { sets: val })}
+                                      className="w-full min-h-[32px] px-1.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono tabular-nums text-center"
+                                    />
+                                  </div>
+                                  <div>
+                                    <span className="text-neutral-500 block mb-0.5">
+                                      {language === 'ar' ? 'أقل عدّات' : 'Min Reps'}
+                                    </span>
+                                    <NumericInput
+                                      min={1}
+                                      max={150}
+                                      fallbackValue={8}
+                                      value={item.targetRepsMin}
+                                      onChange={(val) => updateDayDraftItem(item.itemId, { targetRepsMin: val })}
+                                      className="w-full min-h-[32px] px-1.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono tabular-nums text-center"
+                                    />
+                                  </div>
+                                  <div>
+                                    <span className="text-neutral-500 block mb-0.5">
+                                      {language === 'ar' ? 'أعلى عدّات' : 'Max Reps'}
+                                    </span>
+                                    <NumericInput
+                                      min={1}
+                                      max={150}
+                                      fallbackValue={12}
+                                      value={item.targetRepsMax}
+                                      onChange={(val) => updateDayDraftItem(item.itemId, { targetRepsMax: val })}
+                                      className="w-full min-h-[32px] px-1.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono tabular-nums text-center"
+                                    />
+                                  </div>
+                                  <div>
+                                    <span className="text-neutral-500 block mb-0.5">
+                                      {language === 'ar' ? 'الراحة (ث)' : 'Rest (s)'}
+                                    </span>
+                                    <NumericInput
+                                      min={0}
+                                      max={600}
+                                      fallbackValue={90}
+                                      value={item.restSeconds}
+                                      onChange={(val) => updateDayDraftItem(item.itemId, { restSeconds: val })}
+                                      className="w-full min-h-[32px] px-1.5 rounded-lg bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono tabular-nums text-center"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDayIdx(null);
+                              setDayPickerOpen(false);
+                            }}
+                            className="min-h-[36px] px-3 rounded-lg border border-neutral-200 dark:border-neutral-800 text-xs font-medium cursor-pointer"
+                          >
+                            {t.common.cancel}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingDayIdx === idx || dayDraftExercises.length === 0}
+                            onClick={() => void persistDayDraft(idx)}
+                            className="min-h-[36px] px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {savingDayIdx === idx
+                              ? t.common.loading
+                              : language === 'ar'
+                                ? 'اعتماد تمارين اليوم'
+                                : 'Apply Day Exercises'}
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
                 );
