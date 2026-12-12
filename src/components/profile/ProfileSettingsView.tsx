@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import {
+  AlertTriangle,
   BellPlus,
   Copy,
   Globe,
@@ -11,8 +12,10 @@ import {
   QrCode,
   ShieldCheck,
   Sun,
+  Trash2,
   Unlink,
   Users,
+  X,
 } from 'lucide-react';
 import { QrScannerModal } from '../common/QrScannerModal';
 import { useApp } from '../../context/AppContext';
@@ -76,11 +79,18 @@ export const ProfileSettingsView: React.FC = () => {
     setTheme,
     setUnit,
     signOutUser,
+    deleteCurrentAccount,
+    registerBackHandler,
     showToast,
   } = useApp();
 
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [heightCm, setHeightCm] = useState(profile?.heightCm ? String(profile.heightCm) : '');
   const [weightInput, setWeightInput] = useState(
     profile?.weightKg ? String(toDisplayWeight(profile.weightKg, unit)) : ''
@@ -121,6 +131,63 @@ export const ProfileSettingsView: React.FC = () => {
       setInviteCode(pendingJoinCode);
     }
   }, [pendingJoinCode]);
+
+  useEffect(() => {
+    if (!deleteModalOpen) return;
+    const unreg = registerBackHandler(() => {
+      if (!deletingAccount) setDeleteModalOpen(false);
+    });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !deletingAccount) setDeleteModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [deleteModalOpen, deletingAccount, registerBackHandler]);
+
+  const hasPasswordProvider =
+    !isLocalDeviceMode &&
+    Boolean(firebaseUser?.providerData?.some((p) => p.providerId === 'password'));
+
+  const canConfirmDelete = hasPasswordProvider
+    ? deletePassword.trim().length > 0
+    : deleteConfirmText.trim().toUpperCase() === 'DELETE' || deleteConfirmText.trim() === 'حذف';
+
+  const openDeleteModal = () => {
+    setDeletePassword('');
+    setDeleteConfirmText('');
+    setDeleteError(null);
+    setDeleteModalOpen(true);
+  };
+
+  const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canConfirmDelete || deletingAccount) return;
+    setDeleteError(null);
+    setDeletingAccount(true);
+    try {
+      await deleteCurrentAccount(hasPasswordProvider ? deletePassword : undefined);
+      setDeleteModalOpen(false);
+      showToast(
+        language === 'ar' ? 'تم حذف الحساب وجميع بياناته نهائياً.' : 'Account and all data permanently deleted.',
+        'success'
+      );
+    } catch (err) {
+      setDeleteError(
+        formatAppError(
+          err,
+          language,
+          language === 'ar'
+            ? 'تعذّر حذف الحساب. تحقّق من بياناتك وأعد المحاولة.'
+            : 'Failed to delete account. Please verify your details and try again.'
+        )
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   // Scheduled workout reminder state
   const [remWorkoutTitle, setRemWorkoutTitle] = useState('');
@@ -533,31 +600,49 @@ export const ProfileSettingsView: React.FC = () => {
             )}
           </div>
         ) : (
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <button
-              type="button"
-              onClick={() => setScannerOpen(true)}
-              className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <QrCode className="w-4 h-4" />
-              {language === 'ar' ? 'امسح باركود الكابتن' : 'Scan Coach QR'}
-            </button>
-            <form onSubmit={handleClaimCoachCode} className="flex flex-1 flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value)}
-                placeholder={t.apex.coachInvitePlaceholder}
-                className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm uppercase"
-              />
+          <div className="space-y-3">
+            {isLocalDeviceMode && (
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                <p className="text-amber-700 dark:text-amber-300 leading-relaxed">
+                  {language === 'ar'
+                    ? 'أنت تستخدم الحساب المحلي دون اتصال. للارتباط بكابتن عبر الإنترنت واستلام الكورسات والرسائل يلزم تسجيل الدخول بحساب سحابي.'
+                    : 'You are in offline on-device mode. Sign in with a cloud account to link with a remote coach and sync courses.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={signOutUser}
+                  className="min-h-[34px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold shrink-0 cursor-pointer"
+                >
+                  {language === 'ar' ? 'تسجيل دخول سحابي' : 'Sign In to Cloud'}
+                </button>
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row gap-2.5">
               <button
-                type="submit"
-                disabled={claimingCode || !inviteCode.trim()}
-                className="min-h-[42px] px-5 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-50 text-xs font-semibold cursor-pointer shrink-0"
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
-                {claimingCode ? t.common.loading : t.apex.joinCoachBtn}
+                <QrCode className="w-4 h-4" />
+                {language === 'ar' ? 'امسح باركود الكابتن' : 'Scan Coach QR'}
               </button>
-            </form>
+              <form onSubmit={handleClaimCoachCode} className="flex flex-1 flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  placeholder={t.apex.coachInvitePlaceholder}
+                  className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm uppercase"
+                />
+                <button
+                  type="submit"
+                  disabled={claimingCode || !inviteCode.trim()}
+                  className="min-h-[42px] px-5 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-50 text-xs font-semibold cursor-pointer shrink-0"
+                >
+                  {claimingCode ? t.common.loading : t.apex.joinCoachBtn}
+                </button>
+              </form>
+            </div>
           </div>
         )}
       </section>
@@ -634,14 +719,17 @@ export const ProfileSettingsView: React.FC = () => {
 
             <div>
               <label className="block text-xs text-neutral-500 mb-1">{t.profile.weeklyFreq}</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                dir="ltr"
+              <select
                 value={weeklyFrequency}
-                onChange={(e) => setWeeklyFrequency(sanitizeNumericText(e.target.value, false))}
+                onChange={(e) => setWeeklyFrequency(e.target.value)}
                 className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm tabular-nums"
-              />
+              >
+                {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                  <option key={d} value={String(d)}>
+                    {d}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -869,6 +957,31 @@ export const ProfileSettingsView: React.FC = () => {
             </button>
           </div>
         </div>
+
+        <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-red-600 dark:text-red-400">
+              {language === 'ar' ? 'حذف الحساب والبيانات نهائياً' : 'Delete Account Permanently'}
+            </p>
+            <p className="text-xs text-neutral-500 mt-0.5">
+              {isLocalDeviceMode
+                ? language === 'ar'
+                  ? 'يمسح جميع التمارين والكورسات والقياسات المحفوظة على هذا الجهاز نهائياً.'
+                  : 'Permanently erases all workouts, programs, history, and measurements stored on this device.'
+                : language === 'ar'
+                  ? 'يحذف حسابك وجميع بياناتك وسجلاتك من الخادم والجهاز نهائياً ولا يمكن التراجع عنه.'
+                  : 'Permanently deletes your account and all synced workouts, history, and records. This cannot be undone.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openDeleteModal}
+            className="min-h-[44px] px-4 rounded-xl bg-red-600/10 hover:bg-red-600/20 border border-red-500/40 text-red-600 dark:text-red-400 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+            {language === 'ar' ? 'حذف الحساب' : 'Delete Account'}
+          </button>
+        </div>
       </section>
 
       {scannerOpen && (
@@ -883,6 +996,126 @@ export const ProfileSettingsView: React.FC = () => {
         initialTab={legalTab || 'privacy'}
         onClose={() => setLegalTab(null)}
       />
+
+      {deleteModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!deletingAccount) setDeleteModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleConfirmDeleteAccount}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-[#17171A] border border-red-500/30 rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-red-500/15 text-red-500 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-red-600 dark:text-red-400">
+                    {language === 'ar' ? 'تأكيد حذف الحساب' : 'Confirm Account Deletion'}
+                  </h3>
+                  <p className="text-[11px] text-neutral-500">
+                    {language === 'ar' ? 'إجراء نهائي غير قابل للاسترجاع' : 'Permanent & irreversible action'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteModalOpen(false)}
+                aria-label={t.common.close}
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
+                {isLocalDeviceMode
+                  ? language === 'ar'
+                    ? 'سيتم مسح ملفك الشخصي المحلي وجميع التمارين والكورسات والجلسات والأرقام القياسية وقياسات الجسم المخزنة على هذا الجهاز.'
+                    : 'Your local profile and all workouts, programs, completed sessions, personal records, and body measurements on this device will be permanently erased.'
+                  : language === 'ar'
+                    ? 'سيتم حذف حسابك نهائياً مع جميع التمارين والكورسات والجلسات المسجلة والأرقام القياسية والقياسات والصور وبيانات التدريب.'
+                    : 'Your account and all saved workouts, training programs, session logs, personal records, measurements, photos, and coaching data will be permanently deleted.'}
+              </p>
+
+              {hasPasswordProvider ? (
+                <div>
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                    {language === 'ar'
+                      ? 'أدخل كلمة المرور الحالية لتأكيد الحذف'
+                      : 'Enter your current password to confirm'}
+                  </label>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    disabled={deletingAccount}
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                    {language === 'ar'
+                      ? 'اكتب كلمة «حذف» أو «DELETE» للتأكيد'
+                      : 'Type DELETE to confirm'}
+                  </label>
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    disabled={deletingAccount}
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder={language === 'ar' ? 'حذف' : 'DELETE'}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  />
+                </div>
+              )}
+
+              {deleteError && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400">
+                  {deleteError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => setDeleteModalOpen(false)}
+                  className="min-h-[44px] px-4 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-medium cursor-pointer disabled:opacity-50"
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!canConfirmDelete || deletingAccount}
+                  className="min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {deletingAccount
+                    ? language === 'ar'
+                      ? 'جاري الحذف...'
+                      : 'Deleting...'
+                    : language === 'ar'
+                      ? 'حذف الحساب نهائياً'
+                      : 'Permanently Delete'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

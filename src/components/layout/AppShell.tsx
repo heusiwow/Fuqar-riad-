@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Activity,
+  ArrowLeft,
+  ArrowRight,
   BarChart3,
   Bell,
   BookOpen,
@@ -50,7 +52,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     unit,
     t,
     activeSection,
+    homeSection,
+    canGoBack,
     setActiveSection,
+    goBack,
+    registerBackHandler,
     allExercises,
     workouts,
     activeProgram,
@@ -72,10 +78,100 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [remindersOpen, setRemindersOpen] = useState(false);
+  const [confirmClearReminders, setConfirmClearReminders] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [notifPermission, setNotifPermission] = useState<string>(() =>
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
+
+  // Register overlays with hardware/system Back and Escape
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const unreg = registerBackHandler(() => setMoreMenuOpen(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [moreMenuOpen, registerBackHandler]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const unreg = registerBackHandler(() => setSearchOpen(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSearchOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [searchOpen, registerBackHandler]);
+
+  useEffect(() => {
+    if (!remindersOpen) return;
+    const closeReminders = () => {
+      setConfirmClearReminders(false);
+      setRemindersOpen(false);
+    };
+    const unreg = registerBackHandler(closeReminders);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeReminders();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [remindersOpen, registerBackHandler]);
+
+  // Hide mobile bottom bar while virtual keyboard / text input is active so IME insets never lift it over controls
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const baseHeight = window.innerHeight;
+    const isTextInput = (el: Element | null): boolean => {
+      if (!el) return false;
+      if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
+      if (el instanceof HTMLInputElement) {
+        const nonTextTypes = new Set([
+          'checkbox',
+          'radio',
+          'range',
+          'button',
+          'submit',
+          'reset',
+          'file',
+          'color',
+        ]);
+        return !nonTextTypes.has(el.type.toLowerCase()) && !el.readOnly && !el.disabled;
+      }
+      return (el as HTMLElement).isContentEditable === true;
+    };
+
+    const syncKeyboardState = () => {
+      const activeIsText = isTextInput(document.activeElement);
+      const vv = window.visualViewport;
+      const viewportShrunk = vv ? baseHeight - vv.height > 140 : false;
+      setKeyboardOpen(activeIsText || viewportShrunk);
+    };
+
+    const onFocusOut = () => {
+      window.setTimeout(syncKeyboardState, 80);
+    };
+
+    document.addEventListener('focusin', syncKeyboardState);
+    document.addEventListener('focusout', onFocusOut);
+    window.visualViewport?.addEventListener('resize', syncKeyboardState);
+    return () => {
+      document.removeEventListener('focusin', syncKeyboardState);
+      document.removeEventListener('focusout', onFocusOut);
+      window.visualViewport?.removeEventListener('resize', syncKeyboardState);
+    };
+  }, []);
 
   const unreadCount = useMemo(() => reminders.filter((r) => !r.read).length, [reminders]);
   const unreadMessagesCount = useMemo(
@@ -246,6 +342,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     if (!firebaseUser || reminders.length === 0) return;
     try {
       await Promise.all(reminders.map((r) => deleteReminder(firebaseUser.uid, r.id)));
+      setConfirmClearReminders(false);
       showToast(language === 'ar' ? 'تم مسح جميع الإشعارات' : 'Cleared all reminders', 'info');
     } catch {
       showToast(t.common.errorGeneric, 'error');
@@ -278,7 +375,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const handleLaunchTodayWorkoutFromReminder = () => {
     const jsDay = new Date().getDay();
     const mondayIdx = jsDay === 0 ? 6 : jsDay - 1;
-    const sched = activeProgram?.scheduledDays?.[mondayIdx];
+    const sched =
+      activeProgram?.scheduledDays?.find((d) => d.dayIndex === mondayIdx) ??
+      activeProgram?.scheduledDays?.[mondayIdx];
     const matched =
       sched && !sched.isRestDay
         ? (sched.workoutId ? workouts.find((w) => w.id === sched.workoutId) : undefined) ??
@@ -301,7 +400,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-e border-neutral-200/80 dark:border-neutral-800/80 bg-white/95 dark:bg-[#141417] sticky top-0 h-screen">
         <div className="h-16 px-5 flex items-center justify-between border-b border-neutral-200/80 dark:border-neutral-800/80">
-          <BrandLogo size="sm" subtitle={language === 'ar' ? 'فورم' : undefined} />
+          <button
+            type="button"
+            onClick={() => setActiveSection(homeSection)}
+            className="text-start cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            aria-label={t.brand}
+          >
+            <BrandLogo size="sm" subtitle={language === 'ar' ? 'فورم' : undefined} />
+          </button>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
@@ -316,6 +422,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 return (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => setActiveSection(item.id)}
                     className={`relative w-full min-h-[42px] px-3 py-2 rounded-xl text-sm font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       isActive
@@ -358,6 +465,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               return (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => setActiveSection(item.id)}
                   className={`relative w-full min-h-[42px] px-3 py-2 rounded-xl text-sm font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                     isActive
@@ -395,6 +503,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <div className="p-3 border-t border-neutral-200 dark:border-neutral-800/80 space-y-2">
           <PWAInstallButton />
           <button
+            type="button"
             onClick={() => setActiveSection('profile')}
             className={`w-full p-2.5 rounded-xl flex items-center gap-3 text-start transition-colors cursor-pointer ${
               activeSection === 'profile'
@@ -441,11 +550,35 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       </aside>
 
       {/* Main Column */}
-      <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
-        {/* Top Bar (Compact 52px on mobile, 64px on desktop) */}
-        <header className="sticky top-0 z-30 h-13 lg:h-16 px-4 lg:px-8 border-b border-neutral-200/80 dark:border-neutral-800/80 bg-white/88 dark:bg-[#0F0F11]/88 backdrop-blur-xl flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <BrandMark size="xs" className="lg:hidden" />
+      <div className="flex-1 flex flex-col min-w-0 pb-[calc(6rem+var(--app-safe-bottom))] lg:pb-0">
+        {/* Top Bar */}
+        <header
+          style={{ paddingTop: 'var(--app-safe-top)' }}
+          className="sticky top-0 z-30 min-h-[calc(3.25rem+var(--app-safe-top))] lg:min-h-[4rem] px-3 sm:px-4 lg:px-8 border-b border-neutral-200/80 dark:border-neutral-800/80 bg-white/90 dark:bg-[#0F0F11]/90 backdrop-blur-xl flex items-center justify-between gap-2 sm:gap-4"
+        >
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            {canGoBack && (
+              <button
+                type="button"
+                onClick={() => goBack()}
+                aria-label={t.common.back}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/60 text-neutral-700 dark:text-neutral-200 transition-colors cursor-pointer shrink-0"
+              >
+                {language === 'ar' ? (
+                  <ArrowRight className="w-4 h-4" />
+                ) : (
+                  <ArrowLeft className="w-4 h-4" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveSection(homeSection)}
+              aria-label={t.brand}
+              className="lg:hidden shrink-0 cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <BrandMark size="xs" />
+            </button>
             <h2 className="text-sm lg:text-base font-semibold truncate">{currentNavLabel}</h2>
           </div>
 
@@ -460,14 +593,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           </button>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div className="lg:hidden">
               <PWAInstallButton compact />
             </div>
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="sm:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/60"
+              className="sm:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/60 cursor-pointer"
               aria-label={t.common.search}
             >
               <Search className="w-4 h-4" />
@@ -476,7 +609,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             <button
               type="button"
               onClick={() => setLanguage(language === 'en' ? 'ar' : 'en')}
-              className="min-h-[38px] px-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800/60 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="min-h-[38px] px-2 sm:px-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800/60 text-xs font-medium inline-flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer shrink-0"
               aria-label={t.profile.language}
               title={t.profile.language}
             >
@@ -487,7 +620,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             <button
               type="button"
               onClick={() => setRemindersOpen(true)}
-              className="relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer"
+              className="relative min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer"
               aria-label={t.common.reminders}
             >
               <Bell className="w-4 h-4" />
@@ -501,7 +634,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             <button
               type="button"
               onClick={() => setActiveSection('live')}
-              className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm transition-colors cursor-pointer"
+              className="min-h-[38px] px-3 sm:px-4 py-1.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm transition-colors cursor-pointer"
             >
               <Activity className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-700" />
               <span>{activeSession ? t.dashboard.resumeSession : t.nav.live}</span>
@@ -509,27 +642,31 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           </div>
         </header>
 
-        {/* Viewport Content with Smooth Page Transition */}
+        {/* Viewport Content with Crisp Non-Blocking Page Transition */}
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-7 overflow-x-clip">
           <SmartInstallBanner />
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={activeSection}
-              initial={{ opacity: 0, y: 10, scale: 0.994 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.996 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={activeSection}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.14 }}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (Max 56px height to keep sticky footprint compact) */}
+      {/* Mobile Bottom Navigation (Anchored to safe-area-bottom, auto-hides while virtual keyboard is open) */}
       <nav
         aria-label={language === 'ar' ? 'التنقل على الجوال' : 'Mobile navigation'}
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 dark:bg-[#141417]/95 backdrop-blur-md border-t border-neutral-200 dark:border-neutral-800 grid grid-cols-5 items-center"
+        aria-hidden={keyboardOpen}
+        style={{
+          paddingBottom: 'var(--app-safe-bottom)',
+          height: 'calc(3.5rem + var(--app-safe-bottom))',
+        }}
+        className={`${
+          keyboardOpen ? 'hidden' : 'lg:hidden grid'
+        } fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#141417]/95 backdrop-blur-md border-t border-neutral-200 dark:border-neutral-800 grid-cols-5 items-stretch`}
       >
         {mobilePrimaryTabs.map((tabId) => {
           const item = navItems.find((n) => n.id === tabId);
@@ -539,17 +676,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           return (
             <button
               key={tabId}
+              type="button"
               onClick={() => setActiveSection(tabId)}
-              className={`relative h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+              className={`relative h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
                 isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500 dark:text-neutral-400'
               }`}
             >
               {isActive && (
-                <motion.span
-                  layoutId="mobile-active-indicator"
-                  transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                  className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-emerald-500"
-                />
+                <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-emerald-500 pointer-events-none" />
               )}
               <div className="relative">
                 <Icon className="w-4 h-4" />
@@ -564,19 +698,16 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           );
         })}
         <button
+          type="button"
           onClick={() => setMoreMenuOpen(true)}
-          className={`relative h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+          className={`relative h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
             mobileSecondaryTabs.includes(activeSection)
               ? 'text-emerald-600 dark:text-emerald-400'
               : 'text-neutral-500 dark:text-neutral-400'
           }`}
         >
           {mobileSecondaryTabs.includes(activeSection) && (
-            <motion.span
-              layoutId="mobile-active-indicator"
-              transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-              className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-emerald-500"
-            />
+            <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-emerald-500 pointer-events-none" />
           )}
           <Menu className="w-4 h-4" />
           <span>{t.nav.more}</span>
@@ -601,13 +732,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               exit={{ y: '100%' }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full bg-white dark:bg-[#17171A] border-t border-neutral-200 dark:border-neutral-800 rounded-t-3xl p-5 space-y-3 max-h-[80vh] overflow-y-auto"
+              style={{ paddingBottom: 'calc(1.5rem + var(--app-safe-bottom))' }}
+              className="w-full bg-white dark:bg-[#17171A] border-t border-neutral-200 dark:border-neutral-800 rounded-t-3xl p-5 space-y-3 max-h-[82vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between pb-2 border-b border-neutral-200 dark:border-neutral-800">
                 <span className="font-semibold text-sm">{t.nav.more}</span>
                 <button
+                  type="button"
                   onClick={() => setMoreMenuOpen(false)}
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -621,6 +754,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                   return (
                     <button
                       key={tabId}
+                      type="button"
                       onClick={() => {
                         setActiveSection(tabId);
                         setMoreMenuOpen(false);
@@ -694,7 +828,18 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                     {t.nav.exercises}
                   </p>
                   {searchResults.exercises.length === 0 ? (
-                    <p className="px-2 py-2 text-xs text-neutral-400">{t.common.noResults}</p>
+                    <div className="px-2 py-2 flex items-center justify-between gap-2">
+                      <p className="text-xs text-neutral-400">{t.common.noResults}</p>
+                      {searchQuery.trim() && searchResults.workouts.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          {language === 'ar' ? 'مسح البحث' : 'Clear search'}
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-1">
                       {searchResults.exercises.map((ex) => (
@@ -734,7 +879,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                       {t.nav.workouts}
                     </p>
                     <div className="space-y-1">
-                      {searchResults.workouts.map((w) => (
+                      {searchResults.workouts.map((w) => {
+                        const isSameActive = activeSession?.workoutId === w.id;
+                        return (
                         <div
                           key={w.id}
                           className="px-3 py-2.5 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/60 flex items-center justify-between gap-3"
@@ -753,15 +900,20 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                           </button>
                           <button
                             onClick={() => {
-                              startWorkoutFromTemplate(w);
+                              if (isSameActive) {
+                                setActiveSection('live');
+                              } else {
+                                startWorkoutFromTemplate(w);
+                              }
                               setSearchOpen(false);
                             }}
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium shrink-0 cursor-pointer"
                           >
-                            {t.common.start}
+                            {isSameActive ? t.dashboard.resumeSession : t.common.start}
                           </button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -802,16 +954,38 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                     {t.common.markAllRead}
                   </button>
                 )}
-                {reminders.length > 0 && (
-                  <button
-                    onClick={() => void handleClearAllReminders()}
-                    className="text-xs text-neutral-500 hover:text-red-500 hover:underline px-2 py-1 cursor-pointer"
-                  >
-                    {language === 'ar' ? 'مسح الكل' : 'Clear All'}
-                  </button>
-                )}
+                {reminders.length > 0 &&
+                  (confirmClearReminders ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleClearAllReminders()}
+                        className="text-xs font-semibold text-red-600 dark:text-red-400 hover:underline px-1.5 py-1 cursor-pointer"
+                      >
+                        {t.common.confirm}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearReminders(false)}
+                        className="text-xs text-neutral-500 hover:underline px-1.5 py-1 cursor-pointer"
+                      >
+                        {t.common.cancel}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearReminders(true)}
+                      className="text-xs text-neutral-500 hover:text-red-500 hover:underline px-2 py-1 cursor-pointer"
+                    >
+                      {language === 'ar' ? 'مسح الكل' : 'Clear All'}
+                    </button>
+                  ))}
                 <button
-                  onClick={() => setRemindersOpen(false)}
+                  onClick={() => {
+                    setConfirmClearReminders(false);
+                    setRemindersOpen(false);
+                  }}
                   className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -960,7 +1134,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       </AnimatePresence>
 
       {/* Toast Stack */}
-      <div className="fixed bottom-16 lg:bottom-6 end-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+      <div className="fixed bottom-[calc(4.25rem+var(--app-safe-bottom))] lg:bottom-6 end-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div

@@ -1,5 +1,4 @@
-import React, { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArrowDown,
@@ -84,6 +83,7 @@ export const ProgramsView: React.FC = () => {
     coachAssignments,
     openExercisePreview,
     startWorkoutFromTemplate,
+    registerBackHandler,
     showToast,
   } = useApp();
 
@@ -138,6 +138,45 @@ export const ProgramsView: React.FC = () => {
   const [importingTpl, setImportingTpl] = useState(false);
   const [acceptingAssignmentId, setAcceptingAssignmentId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!builderOpen) return;
+    const unreg = registerBackHandler(() => setBuilderOpen(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !dayPickerOpen) setBuilderOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [builderOpen, dayPickerOpen, registerBackHandler]);
+
+  useEffect(() => {
+    if (!dayPickerOpen) return;
+    const unreg = registerBackHandler(() => setDayPickerOpen(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDayPickerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [dayPickerOpen, registerBackHandler]);
+
+  useEffect(() => {
+    if (!previewTpl) return;
+    const unreg = registerBackHandler(() => setPreviewTpl(null));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewTpl(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [previewTpl, registerBackHandler]);
+
   const pendingAssignments = useMemo(
     () => coachAssignments.filter((a) => a.status === 'assigned'),
     [coachAssignments]
@@ -153,7 +192,13 @@ export const ProgramsView: React.FC = () => {
     });
   }, [libLevel, libGoal, libEquip, libPhilosophy]);
 
-  const openBuilder = (p?: TrainingProgram) => {
+  const openBuilder = (p?: TrainingProgram, initialDayIdx?: number) => {
+    const nextDays = p
+      ? p.scheduledDays.length === 7
+        ? p.scheduledDays.map((d) => ({ ...d }))
+        : buildDefaultDays()
+      : buildDefaultDays();
+
     if (p) {
       setEditing(p);
       setName(p.name);
@@ -162,9 +207,7 @@ export const ProgramsView: React.FC = () => {
       setLevel(p.level);
       setWeeklyFrequency(p.weeklyFrequency);
       setSplitType(p.splitType);
-      setScheduledDays(
-        p.scheduledDays.length === 7 ? p.scheduledDays.map((d) => ({ ...d })) : buildDefaultDays()
-      );
+      setScheduledDays(nextDays);
     } else {
       setEditing(null);
       setName('');
@@ -173,10 +216,26 @@ export const ProgramsView: React.FC = () => {
       setLevel('intermediate');
       setWeeklyFrequency(4);
       setSplitType('push_pull_legs');
-      setScheduledDays(buildDefaultDays());
+      setScheduledDays(nextDays);
     }
-    setEditingDayIdx(null);
-    setDayPickerOpen(false);
+
+    if (initialDayIdx !== undefined) {
+      const targetDay = nextDays.find((d) => d.dayIndex === initialDayIdx) ?? nextDays[initialDayIdx];
+      const existingWorkout = targetDay?.workoutId
+        ? workouts.find((w) => w.id === targetDay.workoutId)
+        : undefined;
+      const defaultDayLabel =
+        language === 'ar' ? WEEKDAYS[initialDayIdx].ar : WEEKDAYS[initialDayIdx].en;
+      setEditingDayIdx(initialDayIdx);
+      setDayDraftName(existingWorkout?.name || targetDay?.workoutName || defaultDayLabel);
+      setDayDraftExercises(
+        existingWorkout ? existingWorkout.exercises.map((ex) => ({ ...ex })) : []
+      );
+      setDayPickerOpen(!existingWorkout || existingWorkout.exercises.length === 0);
+    } else {
+      setEditingDayIdx(null);
+      setDayPickerOpen(false);
+    }
     setDayExSearch('');
     setDayExMuscle('all');
     setBuilderOpen(true);
@@ -291,7 +350,7 @@ export const ProgramsView: React.FC = () => {
   const updateDay = (idx: number, patch: Partial<ProgramDaySchedule>) => {
     setScheduledDays((prev) =>
       prev.map((d, i) => {
-        if (i !== idx) return d;
+        if ((d.dayIndex ?? i) !== idx) return d;
         const merged = { ...d, ...patch };
         if (merged.isRestDay) {
           merged.workoutId = '';
@@ -308,7 +367,7 @@ export const ProgramsView: React.FC = () => {
       setDayPickerOpen(false);
       return;
     }
-    const day = scheduledDays[idx];
+    const day = scheduledDays.find((d) => d.dayIndex === idx) ?? scheduledDays[idx];
     const existingWorkout = day?.workoutId
       ? workouts.find((w) => w.id === day.workoutId)
       : undefined;
@@ -368,7 +427,7 @@ export const ProgramsView: React.FC = () => {
 
   const persistDayDraft = async (idx: number): Promise<ProgramDaySchedule[] | null> => {
     if (!firebaseUser) return null;
-    const day = scheduledDays[idx];
+    const day = scheduledDays.find((d) => d.dayIndex === idx) ?? scheduledDays[idx];
     if (!day || day.isRestDay) return scheduledDays;
     if (dayDraftExercises.length === 0) {
       showToast(
@@ -400,7 +459,7 @@ export const ProgramsView: React.FC = () => {
       );
 
       const nextDays = scheduledDays.map((d, i) =>
-        i === idx
+        (d.dayIndex ?? i) === idx
           ? { ...d, isRestDay: false, workoutId: wId, workoutName: finalWorkoutName.slice(0, 120) }
           : d
       );
@@ -422,7 +481,11 @@ export const ProgramsView: React.FC = () => {
     setSaving(true);
     try {
       let daysToSave = scheduledDays;
-      if (editingDayIdx !== null && !scheduledDays[editingDayIdx]?.isRestDay && dayDraftExercises.length > 0) {
+      const activeEditDay =
+        editingDayIdx !== null
+          ? scheduledDays.find((d) => d.dayIndex === editingDayIdx) ?? scheduledDays[editingDayIdx]
+          : undefined;
+      if (editingDayIdx !== null && activeEditDay && !activeEditDay.isRestDay && dayDraftExercises.length > 0) {
         const syncedDays = await persistDayDraft(editingDayIdx);
         if (!syncedDays) {
           setSaving(false);
@@ -651,7 +714,8 @@ export const ProgramsView: React.FC = () => {
             </div>
             <div className="space-y-2.5">
               {orderedWeekdayIndices.map((idx) => {
-                const day = scheduledDays[idx];
+                const day = scheduledDays.find((d) => d.dayIndex === idx) ?? scheduledDays[idx];
+                if (!day) return null;
                 const wd = WEEKDAYS[idx];
                 const linkedWorkout = day.workoutId
                   ? workouts.find((w) => w.id === day.workoutId)
@@ -693,6 +757,10 @@ export const ProgramsView: React.FC = () => {
                                   workoutId: wId,
                                   workoutName: matched ? matched.name : '',
                                 });
+                                if (isEditingThisDay) {
+                                  setEditingDayIdx(null);
+                                  setDayPickerOpen(false);
+                                }
                               }}
                               className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-sm"
                             >
@@ -786,54 +854,70 @@ export const ProgramsView: React.FC = () => {
                             </div>
 
                             <div className="max-h-56 overflow-y-auto divide-y divide-neutral-200/70 dark:divide-neutral-800/70">
-                              {filteredDayExercises.map((ex) => (
-                                <div
-                                  key={ex.id}
-                                  className="py-2 px-1.5 flex items-center justify-between gap-2 text-xs"
-                                >
-                                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                                    <ExerciseThumbnail
-                                      exercise={ex}
-                                      size="sm"
-                                      onClick={() => openExercisePreview(ex.id)}
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => addExerciseToDayDraft(ex.id)}
-                                      className="min-w-0 flex-1 text-start cursor-pointer"
-                                    >
-                                      <p className="font-medium truncate">
-                                        {language === 'ar' ? ex.nameAr : ex.nameEn}
-                                      </p>
-                                      <p className="text-[11px] text-neutral-500 truncate">
-                                        {language === 'ar' ? ex.nameEn : ex.nameAr}
-                                      </p>
-                                    </button>
-                                  </div>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() => openExercisePreview(ex.id)}
-                                      className="p-1.5 rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-800 text-neutral-500 cursor-pointer"
-                                      aria-label="Preview"
-                                    >
-                                      <Eye className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => addExerciseToDayDraft(ex.id)}
-                                      className="min-h-[30px] px-2.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <Plus className="w-3 h-3" />
-                                      {dayDraftExercises.some((d) => d.exerciseId === ex.id)
-                                        ? language === 'ar'
-                                          ? 'مضاف +'
-                                          : 'Added +'
-                                        : t.common.add}
-                                    </button>
-                                  </div>
+                              {filteredDayExercises.length === 0 ? (
+                                <div className="py-6 text-center space-y-2 text-xs text-neutral-500">
+                                  <p>{t.common.noResults}</p>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDayExSearch('');
+                                      setDayExMuscle('all');
+                                    }}
+                                    className="px-3 py-1 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold cursor-pointer"
+                                  >
+                                    {language === 'ar' ? 'مسح الفلاتر' : 'Reset Filters'}
+                                  </button>
                                 </div>
-                              ))}
+                              ) : (
+                                filteredDayExercises.map((ex) => (
+                                  <div
+                                    key={ex.id}
+                                    className="py-2 px-1.5 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                      <ExerciseThumbnail
+                                        exercise={ex}
+                                        size="sm"
+                                        onClick={() => openExercisePreview(ex.id)}
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => addExerciseToDayDraft(ex.id)}
+                                        className="min-w-0 flex-1 text-start cursor-pointer"
+                                      >
+                                        <p className="font-medium truncate">
+                                          {language === 'ar' ? ex.nameAr : ex.nameEn}
+                                        </p>
+                                        <p className="text-[11px] text-neutral-500 truncate">
+                                          {language === 'ar' ? ex.nameEn : ex.nameAr}
+                                        </p>
+                                      </button>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => openExercisePreview(ex.id)}
+                                        className="p-1.5 rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-800 text-neutral-500 cursor-pointer"
+                                        aria-label="Preview"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => addExerciseToDayDraft(ex.id)}
+                                        className="min-h-[30px] px-2.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Plus className="w-3 h-3" />
+                                        {dayDraftExercises.some((d) => d.exerciseId === ex.id)
+                                          ? language === 'ar'
+                                            ? 'مضاف +'
+                                            : 'Added +'
+                                          : t.common.add}
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))
+                              )}
                             </div>
                           </div>
                         )}
@@ -1106,16 +1190,8 @@ export const ProgramsView: React.FC = () => {
         </section>
       )}
 
-      <AnimatePresence mode="wait" initial={false}>
       {viewTab === 'library' ? (
-        <motion.div
-          key="programs-library"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="space-y-4"
-        >
+        <div key="programs-library" className="space-y-4">
           {/* Library Filters */}
           <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <select
@@ -1222,14 +1298,10 @@ export const ProgramsView: React.FC = () => {
               );
             })}
           </div>
-        </motion.div>
+        </div>
       ) : programs.length === 0 ? (
-        <motion.div
+        <div
           key="programs-empty"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           className="py-14 text-center bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl px-4 space-y-4"
         >
           <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
@@ -1251,16 +1323,9 @@ export const ProgramsView: React.FC = () => {
               {t.apex.programLibraryTab}
             </button>
           </div>
-        </motion.div>
+        </div>
       ) : (
-        <motion.div
-          key="programs-my"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="space-y-4"
-        >
+        <div key="programs-my" className="space-y-4">
           {programs.map((p) => {
             const isActive = activeProgram?.id === p.id;
             const totalExpected = Math.max(1, p.durationWeeks * p.weeklyFrequency);
@@ -1345,11 +1410,19 @@ export const ProgramsView: React.FC = () => {
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
-                  {p.scheduledDays.map((day, idx) => {
+                  {orderedWeekdayIndices.map((idx) => {
+                    const day =
+                      p.scheduledDays.find((d) => d.dayIndex === idx) ?? p.scheduledDays[idx];
+                    if (!day) return null;
                     const wd = WEEKDAYS[idx];
                     const linkedWorkout = day.workoutId
                       ? workouts.find((w) => w.id === day.workoutId)
                       : undefined;
+                    const displayDayTitle = day.isRestDay
+                      ? t.programs.restDay
+                      : linkedWorkout?.name ||
+                        day.workoutName ||
+                        (language === 'ar' ? 'يوم تمرين (بدون تمارين)' : 'Unlinked training day');
                     return (
                       <div
                         key={idx}
@@ -1359,8 +1432,14 @@ export const ProgramsView: React.FC = () => {
                           <span className="text-[11px] font-medium text-neutral-500 block">
                             {language === 'ar' ? wd.shortAr : wd.shortEn}
                           </span>
-                          <span className="font-semibold truncate block">
-                            {day.isRestDay ? t.programs.restDay : day.workoutName || t.programs.restDay}
+                          <span
+                            className={`font-semibold truncate block ${
+                              !day.isRestDay && !linkedWorkout
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : ''
+                            }`}
+                          >
+                            {displayDayTitle}
                           </span>
                           {linkedWorkout && !day.isRestDay && linkedWorkout.exercises.length > 0 && (
                             <div className="pt-1.5 border-t border-neutral-200/70 dark:border-neutral-800/80 space-y-1.5">
@@ -1386,7 +1465,7 @@ export const ProgramsView: React.FC = () => {
                             </div>
                           )}
                         </div>
-                        {linkedWorkout && !day.isRestDay && (
+                        {linkedWorkout && !day.isRestDay ? (
                           <button
                             onClick={() => startWorkoutFromTemplate(linkedWorkout, p)}
                             className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline text-start inline-flex items-center gap-1 cursor-pointer pt-0.5"
@@ -1394,7 +1473,16 @@ export const ProgramsView: React.FC = () => {
                             <Play className="w-3 h-3" />
                             {t.common.start}
                           </button>
-                        )}
+                        ) : !day.isRestDay ? (
+                          <button
+                            type="button"
+                            onClick={() => openBuilder(p, idx)}
+                            className="text-[11px] text-amber-600 dark:text-amber-400 hover:underline text-start inline-flex items-center gap-1 cursor-pointer pt-0.5"
+                          >
+                            <Plus className="w-3 h-3" />
+                            {language === 'ar' ? 'إضافة تمارين' : 'Add exercises'}
+                          </button>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -1467,9 +1555,8 @@ export const ProgramsView: React.FC = () => {
               </div>
             );
           })}
-        </motion.div>
+        </div>
       )}
-      </AnimatePresence>
 
       {/* Template Preview & Customize Modal */}
       {previewTpl && (

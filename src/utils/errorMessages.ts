@@ -81,9 +81,23 @@ const AUTH_ERROR_MAP: Record<string, { en: string; ar: string }> = {
     en: 'This account has been disabled.',
     ar: 'تم تعطيل هذا الحساب.',
   },
+  'auth/popup-closed-by-user': {
+    en: 'Google verification window was closed before completion. Please try again.',
+    ar: 'تم إغلاق نافذة التحقق من Google قبل إكمالها. يُرجى المحاولة مجدداً.',
+  },
 };
 
 const APP_MESSAGE_MAP: { match: string; en: string; ar: string }[] = [
+  {
+    match: 'PASSWORD_REQUIRED',
+    en: 'Please enter your current password to confirm account deletion.',
+    ar: 'يُرجى إدخال كلمة المرور الحالية لتأكيد حذف الحساب.',
+  },
+  {
+    match: 'OFFLINE_DELETE_UNAVAILABLE',
+    en: 'Internet connection is required to permanently delete a cloud account.',
+    ar: 'يلزم توفر اتصال بالإنترنت لحذف الحساب السحابي نهائياً.',
+  },
   {
     match: 'Invalid invite code',
     en: 'Invalid invite code.',

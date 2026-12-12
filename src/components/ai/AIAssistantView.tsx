@@ -279,9 +279,22 @@ export const AIAssistantView: React.FC = () => {
     }
   };
 
+  const notifyOfflineAi = () => {
+    showToast(
+      language === 'ar'
+        ? 'المساعد الذكي يحتاج إلى اتصال بالإنترنت. جميع التمارين والبرامج والتسجيل الحر تعمل بالكامل دون اتصال.'
+        : 'AI Assistant requires an internet connection. Exercises, programs, and live tracking remain fully offline.',
+      'info'
+    );
+  };
+
   const handleGenerateProgram = async (e: React.FormEvent) => {
     e.preventDefault();
     if (genLoading) return;
+    if (!isOnline) {
+      notifyOfflineAi();
+      return;
+    }
     setGenLoading(true);
     try {
       const res = await fetch(getApiUrl('/api/ai/generate-program'), {
@@ -355,11 +368,21 @@ export const AIAssistantView: React.FC = () => {
 
   const handleSaveAiProgram = async () => {
     if (!firebaseUser || !programDraft) return;
+    const validDays = programDraft.workoutDays.filter((d) => d.exercises.length > 0);
+    if (validDays.length === 0) {
+      showToast(
+        language === 'ar'
+          ? 'أبقِ تمريناً واحداً على الأقل في أحد الأيام قبل الحفظ.'
+          : 'Keep at least one exercise in a training day before saving.',
+        'error'
+      );
+      return;
+    }
     setSavingDraft(true);
     try {
       const dayKeyToWorkout = new Map<string, { id: string; name: string }>();
 
-      for (const day of programDraft.workoutDays) {
+      for (const day of validDays) {
         const wId = generateSafeId('wrk');
         const workoutExercises: WorkoutExerciseItem[] = day.exercises
           .map((ex) => {
@@ -455,6 +478,10 @@ export const AIAssistantView: React.FC = () => {
   const handleRequestModify = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTargetProgram || !modifyInstruction.trim() || modifyLoading) return;
+    if (!isOnline) {
+      notifyOfflineAi();
+      return;
+    }
     setModifyLoading(true);
     try {
       const linkedIds = new Set(
@@ -594,6 +621,10 @@ export const AIAssistantView: React.FC = () => {
 
   const handleAnalyzePerformance = async () => {
     if (analysisLoading) return;
+    if (!isOnline) {
+      notifyOfflineAi();
+      return;
+    }
     setAnalysisLoading(true);
     try {
       const res = await fetch(getApiUrl('/api/ai/analyze-performance'), {

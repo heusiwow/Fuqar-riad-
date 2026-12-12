@@ -123,6 +123,7 @@ export const LiveWorkoutView: React.FC = () => {
     startBlankWorkout,
     setActiveSection,
     openExercisePreview,
+    registerBackHandler,
     showToast,
   } = useApp();
 
@@ -150,6 +151,7 @@ export const LiveWorkoutView: React.FC = () => {
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [addExerciseOpen, setAddExerciseOpen] = useState(false);
   const [exSearch, setExSearch] = useState('');
+  const [exMuscleFilter, setExMuscleFilter] = useState<MuscleGroup | 'all'>('all');
   const [finishModalOpen, setFinishModalOpen] = useState(false);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const [sessionRpe, setSessionRpe] = useState<number>(7);
@@ -159,6 +161,42 @@ export const LiveWorkoutView: React.FC = () => {
     savedSession: WorkoutSessionHistory;
     unlockedPRs: { exerciseNameEn: string; exerciseNameAr: string; types: ('weight' | 'reps' | 'estimated_1rm')[] }[];
   } | null>(null);
+
+  useEffect(() => {
+    if (!activeSession || stage === 'list' || activeSession.exercises.length === 0) return;
+    return registerBackHandler(() => setStage('list'));
+  }, [activeSession, stage, registerBackHandler]);
+
+  const hasLiveOverlay =
+    guideOpen || addExerciseOpen || finishModalOpen || discardConfirmOpen || previewDayIdx !== null;
+
+  useEffect(() => {
+    if (!hasLiveOverlay) return;
+    const closeTop = () => {
+      if (discardConfirmOpen) setDiscardConfirmOpen(false);
+      else if (finishModalOpen) setFinishModalOpen(false);
+      else if (addExerciseOpen) setAddExerciseOpen(false);
+      else if (guideOpen) setGuideOpen(false);
+      else if (previewDayIdx !== null) setPreviewDayIdx(null);
+    };
+    const unreg = registerBackHandler(closeTop);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeTop();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [
+    hasLiveOverlay,
+    discardConfirmOpen,
+    finishModalOpen,
+    addExerciseOpen,
+    guideOpen,
+    previewDayIdx,
+    registerBackHandler,
+  ]);
 
   const syncTimeoutRef = useRef<number | null>(null);
   const lastSessionIdRef = useRef<string | null>(null);
@@ -283,32 +321,41 @@ export const LiveWorkoutView: React.FC = () => {
 
   const filteredPickerExercises = useMemo(() => {
     const q = exSearch.trim().toLowerCase();
-    if (!q) return allExercises;
-    return allExercises.filter(
-      (ex) =>
+    return allExercises.filter((ex) => {
+      if (exMuscleFilter !== 'all' && !ex.primaryMuscles.includes(exMuscleFilter)) return false;
+      if (!q) return true;
+      return (
         ex.nameEn.toLowerCase().includes(q) ||
         ex.nameAr.toLowerCase().includes(q) ||
         ex.primaryMuscles.some(
           (m) => MUSCLE_LABELS[m].en.toLowerCase().includes(q) || MUSCLE_LABELS[m].ar.includes(q)
         )
-    );
-  }, [allExercises, exSearch]);
+      );
+    });
+  }, [allExercises, exSearch, exMuscleFilter]);
 
   // Resolve active course schedule & today's workout
   const jsDay = new Date().getDay();
   const todayMondayIdx = jsDay === 0 ? 6 : jsDay - 1;
+  const orderedWeekdayIndices = useMemo(
+    () => (language === 'ar' ? [5, 6, 0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6]),
+    [language]
+  );
 
   const courseDaysWithWorkouts = useMemo(() => {
     if (!activeProgram) return [];
-    return activeProgram.scheduledDays.map((day) => {
-      const matchedWorkout =
-        (day.workoutId ? workouts.find((w) => w.id === day.workoutId) : undefined) ||
-        (day.workoutName
-          ? workouts.find((w) => w.name.trim().toLowerCase() === day.workoutName?.trim().toLowerCase())
-          : undefined);
-      return { day, workout: matchedWorkout };
-    });
-  }, [activeProgram, workouts]);
+    return orderedWeekdayIndices
+      .map((idx) => activeProgram.scheduledDays.find((d) => d.dayIndex === idx) ?? activeProgram.scheduledDays[idx])
+      .filter((day): day is NonNullable<typeof day> => Boolean(day))
+      .map((day) => {
+        const matchedWorkout =
+          (day.workoutId ? workouts.find((w) => w.id === day.workoutId) : undefined) ||
+          (day.workoutName
+            ? workouts.find((w) => w.name.trim().toLowerCase() === day.workoutName?.trim().toLowerCase())
+            : undefined);
+        return { day, workout: matchedWorkout };
+      });
+  }, [activeProgram, workouts, orderedWeekdayIndices]);
 
   const defaultSelectedCourseDay = useMemo(() => {
     if (!courseDaysWithWorkouts.length) return null;
@@ -321,7 +368,8 @@ export const LiveWorkoutView: React.FC = () => {
     if (todayMatch) return todayMatch;
     return (
       courseDaysWithWorkouts.find((item) => !item.day.isRestDay && item.workout) ||
-      courseDaysWithWorkouts[todayMondayIdx] ||
+      courseDaysWithWorkouts.find((item) => item.day.dayIndex === todayMondayIdx) ||
+      courseDaysWithWorkouts[0] ||
       null
     );
   }, [courseDaysWithWorkouts, previewDayIdx, todayMondayIdx]);
@@ -506,7 +554,6 @@ export const LiveWorkoutView: React.FC = () => {
     const nextExercises = activeSession.exercises.map((ex, i) =>
       i === currentExIdx ? { ...ex, skipped: nextSkipped } : ex
     );
-    persistSessionUpdate({ ...activeSession, exercises: nextExercises });
     if (nextSkipped) {
       const nextExIdx = findNextIncompleteExerciseIdx(nextExercises, currentExIdx);
       if (nextExIdx !== null) {
@@ -516,8 +563,11 @@ export const LiveWorkoutView: React.FC = () => {
           currentExerciseIndex: nextExIdx,
         });
       } else {
+        persistSessionUpdate({ ...activeSession, exercises: nextExercises });
         setStage('list');
       }
+    } else {
+      persistSessionUpdate({ ...activeSession, exercises: nextExercises });
     }
   };
 
@@ -726,7 +776,12 @@ export const LiveWorkoutView: React.FC = () => {
                     ? selectedWorkout.name
                     : selectedDay?.isRestDay
                       ? t.dashboard.restDayTitle
-                      : t.live.noActiveTitle}
+                      : selectedDay && !selectedDay.isRestDay
+                        ? selectedDay.workoutName ||
+                          (language === 'ar'
+                            ? 'يوم تمرين بانتظار إضافة تمارين'
+                            : 'Training Day Without Linked Exercises')
+                        : t.live.noActiveTitle}
                 </h1>
                 {selectedDayMeta && (
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
@@ -836,6 +891,30 @@ export const LiveWorkoutView: React.FC = () => {
                   ))}
                 </div>
               </div>
+            ) : selectedDay && !selectedDay.isRestDay ? (
+              <div className="p-4 rounded-xl bg-amber-500/8 border border-amber-500/30 space-y-3 text-xs">
+                <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                  {language === 'ar'
+                    ? 'هذا اليوم محدد كيوم تمرين في الكورس، لكن لم تُضف له تمارين بعد. أضف تمارينه من البرامج أو ابدأ تمريناً حراً.'
+                    : 'This day is marked as a training day in your program, but no exercises are linked yet. Add exercises in Programs or start a blank session.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('programs')}
+                    className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                  >
+                    {language === 'ar' ? 'تعديل البرنامج وإضافة تمارين' : 'Edit Program & Add Exercises'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={startBlankWorkout}
+                    className="min-h-[38px] px-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#17171A] font-medium cursor-pointer"
+                  >
+                    {t.live.startBlank}
+                  </button>
+                </div>
+              </div>
             ) : (
               <div className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500">
                 {language === 'ar'
@@ -912,8 +991,16 @@ export const LiveWorkoutView: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="p-4 rounded-2xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500">
-              {t.workouts.noWorkouts}
+            <div className="p-5 rounded-2xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-neutral-500">{t.workouts.noWorkouts}</p>
+              <button
+                type="button"
+                onClick={() => setActiveSection('workouts')}
+                className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {t.workouts.newWorkout}
+              </button>
             </div>
           )}
         </div>
@@ -1652,75 +1739,122 @@ export const LiveWorkoutView: React.FC = () => {
 
       {/* Add Exercise Modal */}
       {addExerciseOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center gap-3">
-              <Search className="w-4 h-4 text-neutral-400 shrink-0" />
-              <input
-                type="text"
-                autoFocus
-                value={exSearch}
-                onChange={(e) => setExSearch(e.target.value)}
-                placeholder={t.common.searchPlaceholder}
-                className="flex-1 bg-transparent text-sm focus:outline-none"
-              />
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setAddExerciseOpen(false)}
+        >
+          <div
+            className="w-full max-w-xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center gap-2.5">
+              <div className="relative flex-1 min-w-[160px] flex items-center gap-2">
+                <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={exSearch}
+                  onChange={(e) => setExSearch(e.target.value)}
+                  placeholder={t.common.searchPlaceholder}
+                  className="flex-1 bg-transparent text-sm focus:outline-none"
+                />
+              </div>
+              <select
+                value={exMuscleFilter}
+                onChange={(e) => setExMuscleFilter(e.target.value as MuscleGroup | 'all')}
+                className="min-h-[36px] px-2.5 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
+              >
+                <option value="all">{t.common.all}</option>
+                {(Object.keys(MUSCLE_LABELS) as MuscleGroup[]).map((m) => (
+                  <option key={m} value={m}>
+                    {tLabel(MUSCLE_LABELS[m], language)}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 onClick={() => setAddExerciseOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                aria-label={t.common.close}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {filteredPickerExercises.map((ex) => (
-                <div
-                  key={ex.id}
-                  className="w-full px-2.5 py-2 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/70 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <ExerciseThumbnail
-                      exercise={ex}
-                      size="sm"
-                      showVideoBadge
-                      onClick={() => openExercisePreview(ex.id)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleAddExerciseMidSession(ex)}
-                      className="min-w-0 flex-1 text-start cursor-pointer"
-                    >
-                      <p className="text-sm font-medium truncate">
-                        {language === 'ar' ? ex.nameAr : ex.nameEn}
-                      </p>
-                      <p className="text-xs text-neutral-500 truncate">
-                        {ex.primaryMuscles
-                          .map((m) => tLabel(MUSCLE_LABELS[m], language))
-                          .join(language === 'ar' ? '، ' : ', ')}{' '}
-                        · {tLabel(EQUIPMENT_LABELS[ex.equipment], language)}
-                      </p>
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openExercisePreview(ex.id)}
-                      aria-label={language === 'ar' ? 'تفاصيل التمرين' : 'Exercise details'}
-                      className="p-2 rounded-lg hover:bg-neutral-200/70 dark:hover:bg-neutral-700/60 text-neutral-500 hover:text-emerald-500 cursor-pointer"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAddExerciseMidSession(ex)}
-                      aria-label={t.common.add}
-                      className="p-2 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  </div>
+              {filteredPickerExercises.length === 0 ? (
+                <div className="py-8 text-center space-y-2 text-xs text-neutral-500">
+                  <p>{t.common.noResults}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExSearch('');
+                      setExMuscleFilter('all');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold cursor-pointer"
+                  >
+                    {language === 'ar' ? 'مسح الفلاتر' : 'Reset Filters'}
+                  </button>
                 </div>
-              ))}
+              ) : (
+                filteredPickerExercises.map((ex) => {
+                  const alreadyInSession = activeSession.exercises.some(
+                    (entry) => entry.exerciseId === ex.id
+                  );
+                  return (
+                  <div
+                    key={ex.id}
+                    className="w-full px-2.5 py-2 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/70 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <ExerciseThumbnail
+                        exercise={ex}
+                        size="sm"
+                        showVideoBadge
+                        onClick={() => openExercisePreview(ex.id)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAddExerciseMidSession(ex)}
+                        className="min-w-0 flex-1 text-start cursor-pointer"
+                      >
+                        <p className="text-sm font-medium truncate">
+                          {language === 'ar' ? ex.nameAr : ex.nameEn}
+                        </p>
+                        <p className="text-xs text-neutral-500 truncate">
+                          {ex.primaryMuscles
+                            .map((m) => tLabel(MUSCLE_LABELS[m], language))
+                            .join(language === 'ar' ? '، ' : ', ')}{' '}
+                          · {tLabel(EQUIPMENT_LABELS[ex.equipment], language)}
+                        </p>
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {alreadyInSession && (
+                        <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 px-1.5">
+                          {language === 'ar' ? 'مضاف' : 'In list'}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openExercisePreview(ex.id)}
+                        aria-label={language === 'ar' ? 'تفاصيل التمرين' : 'Exercise details'}
+                        className="p-2 rounded-lg hover:bg-neutral-200/70 dark:hover:bg-neutral-700/60 text-neutral-500 hover:text-emerald-500 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAddExerciseMidSession(ex)}
+                        aria-label={t.common.add}
+                        className="p-2 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
@@ -1728,8 +1862,14 @@ export const LiveWorkoutView: React.FC = () => {
 
       {/* Quick Exercise Form Guide Modal */}
       {guideOpen && currentExercise && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[88vh] flex flex-col overflow-hidden">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setGuideOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="p-4 sm:p-5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-base sm:text-lg font-bold truncate">
@@ -1849,8 +1989,14 @@ export const LiveWorkoutView: React.FC = () => {
 
       {/* Discard Workout Confirmation Modal */}
       {discardConfirmOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDiscardConfirmOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-base font-bold">
               {language === 'ar' ? 'إلغاء التمرين الحالي؟' : 'Cancel current workout?'}
             </h3>
@@ -1881,12 +2027,39 @@ export const LiveWorkoutView: React.FC = () => {
 
       {/* Finish Workout Confirmation Modal */}
       {finishModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!finishing) setFinishModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-lg font-bold">{t.live.confirmFinishTitle}</h3>
             <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {t.live.confirmFinishDesc}
             </p>
+            {completedSetsTotal === 0 && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-700 dark:text-amber-300 space-y-2">
+                <p>
+                  {language === 'ar'
+                    ? 'لم تسجل أي سيت مكتمل في هذه الجلسة بعد. إذا أكّدت الإنهاء سيتم حفظ جلسة فارغة في السجل.'
+                    : 'No sets have been logged yet. Confirming will save an empty workout to your history.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFinishModalOpen(false);
+                    setDiscardConfirmOpen(true);
+                  }}
+                  className="text-xs font-semibold text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                >
+                  {t.live.discardSession}
+                </button>
+              </div>
+            )}
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
                 {t.apex.sessionRpeLabel}

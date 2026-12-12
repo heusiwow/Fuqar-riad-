@@ -445,3 +445,31 @@ export function localSaveAthleteBundle(athleteUid: string, bundle: LocalAthleteB
   }
 })();
 
+export function localClearAllData(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const keysToRemove: string[] = [
+      LOCAL_MODE_KEY,
+      `apex_role_selected_${LOCAL_DEVICE_UID}`,
+      `ironlog_active_session_${LOCAL_DEVICE_UID}`,
+      `apex_course_notice_${LOCAL_DEVICE_UID}`,
+    ];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(LOCAL_PREFIX)) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+      } catch {
+        // Ignore storage errors
+      }
+    });
+  } catch {
+    // Ignore storage access issues
+  }
+}
+
+

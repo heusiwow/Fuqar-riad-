@@ -295,7 +295,7 @@ export const MessagingView: React.FC = () => {
       {(isCoach ? activeAthletes.length > 0 : Boolean(athleteCoachLink)) ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {isCoach && (
-            <aside className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-3 space-y-1.5 h-fit">
+            <aside className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-3 space-y-1.5 h-fit max-h-52 lg:max-h-[64vh] overflow-y-auto">
               <p className="px-2 py-1 text-xs font-semibold text-neutral-500">
                 {t.apex.athleteRoster}
               </p>

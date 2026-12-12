@@ -39,6 +39,7 @@ export const GymAdminView: React.FC = () => {
   const [memName, setMemName] = useState('');
   const [memRole, setMemRole] = useState<UserRole>('coach');
   const [savingMember, setSavingMember] = useState(false);
+  const [confirmRemoveUid, setConfirmRemoveUid] = useState<string | null>(null);
 
   useEffect(() => {
     if (!firebaseUser || !isAdmin) return;
@@ -163,6 +164,7 @@ export const GymAdminView: React.FC = () => {
     if (!activeOrg) return;
     try {
       await deleteOrganizationMember(activeOrg.id, memberUid);
+      setConfirmRemoveUid(null);
       showToast(t.common.savedSuccess);
     } catch (err) {
       showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
@@ -350,14 +352,33 @@ export const GymAdminView: React.FC = () => {
                             : 'Suspended'
                           : t.apex.statusActive}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveMember(m.uid)}
-                        className="p-2 rounded-lg text-neutral-400 hover:text-red-500 cursor-pointer"
-                        aria-label={t.common.delete}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {confirmRemoveUid === m.uid ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMember(m.uid)}
+                            className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            {t.common.confirm}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveUid(null)}
+                            className="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-800 text-[11px] cursor-pointer"
+                          >
+                            {t.common.cancel}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveUid(m.uid)}
+                          className="p-2 rounded-lg text-neutral-400 hover:text-red-500 cursor-pointer"
+                          aria-label={t.common.delete}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -399,7 +420,18 @@ export const GymAdminView: React.FC = () => {
         </div>
 
         {filteredFlags.length === 0 ? (
-          <p className="text-xs text-neutral-500 py-4 text-center">{t.common.noResults}</p>
+          <div className="py-4 text-center space-y-2">
+            <p className="text-xs text-neutral-500">{t.common.noResults}</p>
+            {flags.length > 0 && flagFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFlagFilter('all')}
+                className="min-h-[32px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+              >
+                {t.common.all}
+              </button>
+            )}
+          </div>
         ) : (
           <div className="space-y-2.5">
             {filteredFlags.map((f) => (

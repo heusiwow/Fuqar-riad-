@@ -55,6 +55,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
   const [flagModalOpen, setFlagModalOpen] = useState(false);
   const [flagReason, setFlagReason] = useState('');
   const [submittingFlag, setSubmittingFlag] = useState(false);
+  const [confirmDeleteCustom, setConfirmDeleteCustom] = useState(false);
 
   const biomechanics = getExerciseBiomechanics(exercise);
   const quickGuide = getExerciseQuickGuide(exercise);
@@ -66,6 +67,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
     setNotes(n?.notes || exercise.personalNotes || '');
     setPreferredAlts(n?.preferredAlternativeIds || []);
     setActiveMuscle(null);
+    setConfirmDeleteCustom(false);
   }, [exercise.id, exerciseNotes, exercise.personalNotes]);
 
   const handleSaveNotes = async () => {
@@ -146,13 +148,33 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                 <Edit3 className="w-3.5 h-3.5" />
                 {t.common.edit}
               </button>
-              <button
-                onClick={handleDeleteCustom}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                {t.common.delete}
-              </button>
+              {confirmDeleteCustom ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleDeleteCustom}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {t.common.confirm}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteCustom(false)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs font-medium cursor-pointer"
+                  >
+                    {t.common.cancel}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteCustom(true)}
+                  className="min-h-[40px] px-3 py-1.5 rounded-xl border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {t.common.delete}
+                </button>
+              )}
             </>
           )}
           <button
@@ -660,8 +682,16 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
 
       {/* Flag Incorrect Exercise Information Modal */}
       {flagModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!submittingFlag) setFlagModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold flex items-center gap-2">
                 <Flag className="w-4 h-4 text-amber-500" />

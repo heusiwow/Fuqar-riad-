@@ -54,6 +54,8 @@ export const ExerciseLibraryView: React.FC = () => {
     selectedExerciseId,
     openExerciseDetail,
     clearSelectedExercise,
+    goBack,
+    registerBackHandler,
     toggleFavoriteExercise,
     showToast,
   } = useApp();
@@ -73,6 +75,27 @@ export const ExerciseLibraryView: React.FC = () => {
     setViewingId(selectedExerciseId);
   }, [selectedExerciseId]);
 
+  React.useEffect(() => {
+    if (!modalOpen) return;
+    const unreg = registerBackHandler(() => setModalOpen(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [modalOpen, registerBackHandler]);
+
+  React.useEffect(() => {
+    if (!viewingId || selectedExerciseId) return;
+    return registerBackHandler(() => {
+      setViewingId(null);
+      clearSelectedExercise();
+    });
+  }, [viewingId, selectedExerciseId, registerBackHandler, clearSelectedExercise]);
+
   // Form state for custom exercise
   const [nameEn, setNameEn] = useState('');
   const [nameAr, setNameAr] = useState('');
@@ -88,7 +111,7 @@ export const ExerciseLibraryView: React.FC = () => {
   const [personalNotes, setPersonalNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const openCreateModal = (ex?: Exercise) => {
+  const openCreateModal = (ex?: Exercise, prefillName?: string) => {
     if (ex) {
       setEditingCustom(ex);
       setNameEn(ex.nameEn);
@@ -104,9 +127,11 @@ export const ExerciseLibraryView: React.FC = () => {
       setSafety(language === 'ar' ? ex.safetyAr : ex.safetyEn);
       setPersonalNotes(ex.personalNotes || '');
     } else {
+      const seed = prefillName?.trim() || '';
+      const hasArabic = /[\u0600-\u06FF]/.test(seed);
       setEditingCustom(null);
-      setNameEn('');
-      setNameAr('');
+      setNameEn(seed && !hasArabic ? seed : '');
+      setNameAr(seed && hasArabic ? seed : '');
       setPrimaryMuscles(['chest']);
       setSecondaryMuscles([]);
       setEquipment('dumbbell');
@@ -124,6 +149,15 @@ export const ExerciseLibraryView: React.FC = () => {
   const handleSaveCustom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser || primaryMuscles.length === 0) return;
+    if (!nameEn.trim() && !nameAr.trim()) {
+      showToast(
+        language === 'ar'
+          ? 'أدخل اسم التمرين بالعربية أو بالإنجليزية'
+          : 'Enter an exercise name in English or Arabic',
+        'error'
+      );
+      return;
+    }
     setSaving(true);
     try {
       const steps = instructionsText
@@ -201,8 +235,12 @@ export const ExerciseLibraryView: React.FC = () => {
         <ExerciseDetailView
           exercise={activeExercise}
           onBack={() => {
-            setViewingId(null);
-            clearSelectedExercise();
+            if (selectedExerciseId) {
+              goBack();
+            } else {
+              setViewingId(null);
+              clearSelectedExercise();
+            }
           }}
           onSelectExercise={(id) => {
             setViewingId(id);
@@ -347,8 +385,32 @@ export const ExerciseLibraryView: React.FC = () => {
 
       {/* Exercise Grid */}
       {filtered.length === 0 ? (
-        <div className="py-12 text-center border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl text-sm text-neutral-500">
-          {t.common.noResults}
+        <div className="py-12 px-4 text-center border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl space-y-3">
+          <p className="text-sm text-neutral-500">{t.common.noResults}</p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setMuscleFilter('all');
+                setEquipmentFilter('all');
+                setCategoryFilter('all');
+                setFavoritesOnly(false);
+                setCustomOnly(false);
+              }}
+              className="min-h-[38px] px-4 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs font-semibold cursor-pointer"
+            >
+              {language === 'ar' ? 'مسح الفلاتر' : 'Reset Filters'}
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreateModal(undefined, search)}
+              className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t.exercises.createCustom}
+            </button>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -462,24 +524,25 @@ export const ExerciseLibraryView: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
-                    {language === 'ar' ? 'الاسم (بالإنجليزية)' : 'Name (English)'}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={nameEn}
-                    onChange={(e) => setNameEn(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
                     {language === 'ar' ? 'الاسم (بالعربية)' : 'Name (Arabic)'}
                   </label>
                   <input
                     type="text"
                     value={nameAr}
                     onChange={(e) => setNameAr(e.target.value)}
+                    placeholder={language === 'ar' ? 'يكفي الاسم العربي أو الإنجليزي' : 'Optional if English filled'}
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
+                    {language === 'ar' ? 'الاسم (بالإنجليزية)' : 'Name (English)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={nameEn}
+                    onChange={(e) => setNameEn(e.target.value)}
+                    placeholder={language === 'ar' ? 'اختياري إذا كتبت الاسم العربي' : 'Optional if Arabic filled'}
                     className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-sm"
                   />
                 </div>

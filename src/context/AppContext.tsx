@@ -1,12 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onIdTokenChanged, signOut, User } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import {
+  deleteUser,
+  EmailAuthProvider,
+  onIdTokenChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { BUILTIN_EXERCISES } from '../data/exercises';
 import { TRANSLATIONS } from '../i18n/translations';
-import { auth } from '../lib/firebase';
+import { auth, googleProvider } from '../lib/firebase';
 import {
   acceptCoachAssignment,
   createActiveSession,
   createReminder,
+  deleteUserAccountData,
   ensureOrGetCoachCode,
   ensureUserProfile,
   generateSafeId,
@@ -120,7 +130,11 @@ interface AppContextValue {
   unit: WeightUnit;
   t: (typeof TRANSLATIONS)['en'] | (typeof TRANSLATIONS)['ar'];
   activeSection: AppSection;
+  homeSection: AppSection;
+  canGoBack: boolean;
   setActiveSection: (section: AppSection) => void;
+  goBack: () => boolean;
+  registerBackHandler: (handler: () => void) => () => void;
   selectedExerciseId: string | null;
   openExerciseDetail: (exerciseId: string) => void;
   clearSelectedExercise: () => void;
@@ -174,6 +188,7 @@ interface AppContextValue {
   refreshAuthUser: () => Promise<boolean>;
   enterLocalDeviceMode: (displayName?: string) => void;
   signOutUser: () => Promise<void>;
+  deleteCurrentAccount: (currentPassword?: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -260,12 +275,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [requestedCoachTab, setRequestedCoachTab] = useState<'roster' | 'accounts' | 'team' | null>(null);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => readInitialJoinCode());
 
-  const setActiveSection = useCallback((section: AppSection) => {
-    if (section === 'exercises') {
-      setSelectedExerciseId(null);
-    }
-    setActiveSectionState(section);
+  type NavSnapshot = {
+    section: AppSection;
+    exerciseId: string | null;
+    historySessionId: string | null;
+    chatAthleteUid: string | null;
+  };
+  const navStackRef = useRef<NavSnapshot[]>([
+    { section: 'dashboard', exerciseId: null, historySessionId: null, chatAthleteUid: null },
+  ]);
+  const [navStackLength, setNavStackLength] = useState(1);
+  const backHandlersRef = useRef<{ id: string; handler: () => void }[]>([]);
+  const pushedHistoryCountRef = useRef(0);
+  const ignoreNextPopStateRef = useRef(0);
+
+  const registerBackHandler = useCallback((handler: () => void) => {
+    const id = generateSafeId('bh');
+    backHandlersRef.current = [...backHandlersRef.current, { id, handler }];
+    return () => {
+      backHandlersRef.current = backHandlersRef.current.filter((item) => item.id !== id);
+    };
   }, []);
+
+  const commitNavigation = useCallback(
+    (next: NavSnapshot, options?: { replace?: boolean; skipScroll?: boolean }) => {
+      const top = navStackRef.current[navStackRef.current.length - 1];
+      const sameAsTop =
+        top &&
+        top.section === next.section &&
+        top.exerciseId === next.exerciseId &&
+        top.historySessionId === next.historySessionId &&
+        top.chatAthleteUid === next.chatAthleteUid;
+
+      setActiveSectionState(next.section);
+      setSelectedExerciseId(next.exerciseId);
+      setSelectedHistorySessionId(next.historySessionId);
+      setSelectedChatAthleteUid(next.chatAthleteUid);
+
+      if (options?.replace) {
+        navStackRef.current = [next];
+        setNavStackLength(1);
+        try {
+          window.history.replaceState({ formNav: true, ...next }, '');
+        } catch {
+          // Ignore restricted history contexts
+        }
+      } else if (!sameAsTop) {
+        const nextStack = [...navStackRef.current.slice(-29), next];
+        navStackRef.current = nextStack;
+        setNavStackLength(nextStack.length);
+        try {
+          window.history.pushState({ formNav: true, ...next }, '');
+          pushedHistoryCountRef.current += 1;
+        } catch {
+          // Ignore restricted history contexts
+        }
+      }
+
+      if (!options?.skipScroll && typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    []
+  );
+
+  const setActiveSection = useCallback(
+    (section: AppSection) => {
+      const top = navStackRef.current[navStackRef.current.length - 1];
+      if (top && top.section === section && top.exerciseId === null && top.historySessionId === null) {
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+      commitNavigation({
+        section,
+        exerciseId: null,
+        historySessionId: null,
+        chatAthleteUid: section === 'messaging' ? top?.chatAthleteUid ?? null : null,
+      });
+    },
+    [commitNavigation]
+  );
 
   const [customExercises, setCustomExercises] = useState<Exercise[]>([]);
   const [exerciseNotesList, setExerciseNotesList] = useState<ExerciseNote[]>([]);
@@ -323,6 +414,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     profile?.role === 'gym_admin';
   const userRole: UserRole = profile?.role ?? (isAdmin ? 'gym_admin' : 'athlete');
   const isCoach = userRole === 'coach' || isAdmin;
+  const homeSection: AppSection = isCoach ? 'coach' : 'dashboard';
   const coachPermissions = useMemo(
     () => resolveCoachPermissions(profile, isAdmin),
     [profile, isAdmin]
@@ -334,6 +426,159 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       profile.roleSelected !== true &&
       safeGetLocal(`apex_role_selected_${profile.uid}`) !== '1'
   );
+
+  const canGoBack =
+    navStackLength > 1 ||
+    activeSection !== homeSection ||
+    selectedExerciseId !== null ||
+    selectedHistorySessionId !== null ||
+    previewExerciseId !== null;
+
+  const popNavSnapshot = useCallback((fromPopState: boolean): boolean => {
+    if (navStackRef.current.length <= 1) return false;
+    const nextStack = navStackRef.current.slice(0, -1);
+    const prevSnapshot = nextStack[nextStack.length - 1];
+    navStackRef.current = nextStack;
+    setNavStackLength(nextStack.length);
+    setActiveSectionState(prevSnapshot.section);
+    setSelectedExerciseId(prevSnapshot.exerciseId);
+    setSelectedHistorySessionId(prevSnapshot.historySessionId);
+    setSelectedChatAthleteUid(prevSnapshot.chatAthleteUid);
+
+    if (fromPopState) {
+      pushedHistoryCountRef.current = Math.max(0, pushedHistoryCountRef.current - 1);
+      try {
+        window.history.replaceState({ formNav: true, ...prevSnapshot }, '');
+      } catch {
+        // Ignore restricted history contexts
+      }
+    } else if (pushedHistoryCountRef.current > 0) {
+      pushedHistoryCountRef.current -= 1;
+      ignoreNextPopStateRef.current += 1;
+      try {
+        window.history.back();
+      } catch {
+        ignoreNextPopStateRef.current = Math.max(0, ignoreNextPopStateRef.current - 1);
+      }
+    }
+
+    if (!fromPopState && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    return true;
+  }, []);
+
+  const goBack = useCallback((): boolean => {
+    if (backHandlersRef.current.length > 0) {
+      const topHandler = backHandlersRef.current[backHandlersRef.current.length - 1];
+      topHandler.handler();
+      return true;
+    }
+
+    if (previewExerciseId !== null) {
+      setPreviewExerciseId(null);
+      return true;
+    }
+
+    if (popNavSnapshot(false)) {
+      return true;
+    }
+
+    if (selectedExerciseId !== null) {
+      setSelectedExerciseId(null);
+      return true;
+    }
+
+    if (selectedHistorySessionId !== null) {
+      setSelectedHistorySessionId(null);
+      return true;
+    }
+
+    if (activeSection !== homeSection) {
+      commitNavigation(
+        {
+          section: homeSection,
+          exerciseId: null,
+          historySessionId: null,
+          chatAthleteUid: null,
+        },
+        { replace: true }
+      );
+      return true;
+    }
+
+    return false;
+  }, [
+    activeSection,
+    homeSection,
+    previewExerciseId,
+    selectedExerciseId,
+    selectedHistorySessionId,
+    popNavSnapshot,
+    commitNavigation,
+  ]);
+
+  // Seed initial history entry & wire browser/PWA popstate + Android WebView back hook
+  useEffect(() => {
+    try {
+      const current = navStackRef.current[navStackRef.current.length - 1];
+      if (!window.history.state?.formNav) {
+        window.history.replaceState({ formNav: true, ...current }, '');
+      }
+    } catch {
+      // Ignore restricted history contexts
+    }
+
+    const handlePopState = () => {
+      if (ignoreNextPopStateRef.current > 0) {
+        ignoreNextPopStateRef.current -= 1;
+        return;
+      }
+
+      if (backHandlersRef.current.length > 0 || previewExerciseId !== null) {
+        if (backHandlersRef.current.length > 0) {
+          const topHandler = backHandlersRef.current[backHandlersRef.current.length - 1];
+          topHandler.handler();
+        } else {
+          setPreviewExerciseId(null);
+        }
+        try {
+          const topSnap = navStackRef.current[navStackRef.current.length - 1];
+          window.history.pushState({ formNav: true, ...topSnap }, '');
+        } catch {
+          // Ignore restricted history contexts
+        }
+        return;
+      }
+
+      if (popNavSnapshot(true)) {
+        return;
+      }
+
+      if (activeSection !== homeSection) {
+        commitNavigation(
+          {
+            section: homeSection,
+            exerciseId: null,
+            historySessionId: null,
+            chatAthleteUid: null,
+          },
+          { replace: true, skipScroll: true }
+        );
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [activeSection, homeSection, previewExerciseId, popNavSnapshot, commitNavigation]);
+
+  useEffect(() => {
+    const win = window as unknown as { __FORM_HANDLE_BACK__?: () => 'handled' | 'exit' };
+    win.__FORM_HANDLE_BACK__ = () => (goBack() ? 'handled' : 'exit');
+    return () => {
+      delete win.__FORM_HANDLE_BACK__;
+    };
+  }, [goBack]);
 
   const showToast = useCallback((text: string, type: 'success' | 'error' | 'info' = 'success') => {
     const id = generateSafeId('toast');
@@ -683,9 +928,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (initialRoleRoutedUidRef.current === profile.uid) return;
     initialRoleRoutedUidRef.current = profile.uid;
     if ((profile.role === 'coach' || isAdmin) && activeSection === 'dashboard' && !pendingJoinCode) {
-      setActiveSectionState('coach');
+      commitNavigation(
+        { section: 'coach', exerciseId: null, historySessionId: null, chatAthleteUid: null },
+        { replace: true, skipScroll: true }
+      );
     }
-  }, [firebaseUser?.emailVerified, profile, needsRoleOnboarding, isAdmin, activeSection, pendingJoinCode]);
+  }, [firebaseUser?.emailVerified, profile, needsRoleOnboarding, isAdmin, activeSection, pendingJoinCode, commitNavigation]);
 
   // Auto-activate incoming Coach Assignments & raise immediate notification banner + toast
   useEffect(() => {
@@ -773,9 +1021,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Guard: If an athlete unlinks or hasn't scanned coach QR, leave the store view
   useEffect(() => {
     if (!dataLoading && profile && !isCoach && !athleteCoachLink && activeSection === 'supplements') {
-      setActiveSectionState('dashboard');
+      commitNavigation(
+        { section: 'dashboard', exerciseId: null, historySessionId: null, chatAthleteUid: null },
+        { replace: true }
+      );
     }
-  }, [dataLoading, profile, isCoach, athleteCoachLink, activeSection]);
+  }, [dataLoading, profile, isCoach, athleteCoachLink, activeSection, commitNavigation]);
 
   const allExercises = useMemo(() => [...customExercises, ...BUILTIN_EXERCISES], [customExercises]);
 
@@ -812,22 +1063,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const jsDay = new Date().getDay();
     const mondayIdx = jsDay === 0 ? 6 : jsDay - 1;
-    const todaySchedule = activeProgram.scheduledDays[mondayIdx];
+    const todaySchedule =
+      activeProgram.scheduledDays.find((d) => d.dayIndex === mondayIdx) ??
+      activeProgram.scheduledDays[mondayIdx];
     if (!todaySchedule) return;
 
     const todayKey = getLocalDateKey();
     const alreadyLoggedToday = sessions.some((s) => getLocalDateKey(new Date(s.completedAt)) === todayKey);
     if (alreadyLoggedToday) return;
 
-    const isRestDay = Boolean(todaySchedule.isRestDay || (!todaySchedule.workoutName && !todaySchedule.workoutId));
+    const isRestDay = Boolean(todaySchedule.isRestDay);
+    if (!isRestDay && !todaySchedule.workoutName && !todaySchedule.workoutId) return;
     const matchedWorkout = !isRestDay
       ? workouts.find((w) => w.id === todaySchedule.workoutId) ||
         (todaySchedule.workoutName ? workouts.find((w) => w.name === todaySchedule.workoutName) : undefined)
       : undefined;
 
     const workoutLabel =
-      todaySchedule.workoutName ||
       matchedWorkout?.name ||
+      todaySchedule.workoutName ||
       (language === 'ar' ? 'تمرين اليوم' : "Today's Workout");
 
     const muscleSummary = matchedWorkout
@@ -1234,13 +1488,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [firebaseUser, profile]
   );
 
-  const openExerciseDetail = useCallback((exerciseId: string) => {
-    setSelectedExerciseId(exerciseId === 'chest-supported-row-machine' ? 'galileo-seated-row-machine' : exerciseId);
-    setActiveSectionState('exercises');
-  }, []);
+  const openExerciseDetail = useCallback(
+    (exerciseId: string) => {
+      const resolvedId =
+        exerciseId === 'chest-supported-row-machine' ? 'galileo-seated-row-machine' : exerciseId;
+      commitNavigation({
+        section: 'exercises',
+        exerciseId: resolvedId,
+        historySessionId: null,
+        chatAthleteUid: null,
+      });
+    },
+    [commitNavigation]
+  );
 
   const clearSelectedExercise = useCallback(() => {
     setSelectedExerciseId(null);
+    const top = navStackRef.current[navStackRef.current.length - 1];
+    if (top && top.section === 'exercises' && top.exerciseId !== null) {
+      navStackRef.current = [...navStackRef.current.slice(0, -1), { ...top, exerciseId: null }];
+    }
   }, []);
 
   const openExercisePreview = useCallback((exerciseId: string) => {
@@ -1251,19 +1518,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPreviewExerciseId(null);
   }, []);
 
-  const openHistorySession = useCallback((sessionId: string) => {
-    setSelectedHistorySessionId(sessionId);
-    setActiveSectionState('history');
-  }, []);
+  const openHistorySession = useCallback(
+    (sessionId: string) => {
+      commitNavigation({
+        section: 'history',
+        exerciseId: null,
+        historySessionId: sessionId,
+        chatAthleteUid: null,
+      });
+    },
+    [commitNavigation]
+  );
 
   const clearSelectedHistorySession = useCallback(() => {
     setSelectedHistorySessionId(null);
   }, []);
 
-  const openCoachChat = useCallback((athleteUid: string) => {
-    setSelectedChatAthleteUid(athleteUid);
-    setActiveSectionState('messaging');
-  }, []);
+  const openCoachChat = useCallback(
+    (athleteUid: string) => {
+      commitNavigation({
+        section: 'messaging',
+        exerciseId: null,
+        historySessionId: null,
+        chatAthleteUid: athleteUid,
+      });
+    },
+    [commitNavigation]
+  );
 
   const clearSelectedChatAthlete = useCallback(() => {
     setSelectedChatAthleteUid(null);
@@ -1275,8 +1556,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const openCoachAccountsTab = useCallback(() => {
     setRequestedCoachTab('accounts');
-    setActiveSectionState('coach');
-  }, []);
+    commitNavigation({
+      section: 'coach',
+      exerciseId: null,
+      historySessionId: null,
+      chatAthleteUid: null,
+    });
+  }, [commitNavigation]);
 
   const clearPendingJoinCode = useCallback(() => {
     setPendingJoinCode(null);
@@ -1471,6 +1757,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setOrgs([]);
   }, []);
 
+  const deleteCurrentAccount = useCallback(
+    async (currentPassword?: string) => {
+      if (localDeviceMode) {
+        await deleteUserAccountData(LOCAL_DEVICE_UID);
+        await signOutUser();
+        return;
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        throw new Error('OFFLINE_DELETE_UNAVAILABLE');
+      }
+
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        throw new Error('Not authenticated');
+      }
+
+      const hasPasswordProvider = currentUser.providerData.some((p) => p.providerId === 'password');
+      const hasGoogleProvider = currentUser.providerData.some((p) => p.providerId === 'google.com');
+
+      if (hasPasswordProvider && currentUser.email) {
+        if (!currentPassword || !currentPassword.trim()) {
+          throw new Error('PASSWORD_REQUIRED');
+        }
+        await reauthenticateWithCredential(
+          currentUser,
+          EmailAuthProvider.credential(currentUser.email, currentPassword)
+        );
+      } else if (hasGoogleProvider) {
+        if (!Capacitor.isNativePlatform()) {
+          await reauthenticateWithPopup(currentUser, googleProvider);
+        } else {
+          const lastSignInMs = currentUser.metadata?.lastSignInTime
+            ? new Date(currentUser.metadata.lastSignInTime).getTime()
+            : 0;
+          if (!lastSignInMs || Date.now() - lastSignInMs > 4 * 60 * 1000) {
+            throw new Error('auth/requires-recent-login');
+          }
+        }
+      }
+
+      if (currentUser.emailVerified) {
+        await deleteUserAccountData(currentUser.uid, {
+          athleteCoachLinkId: athleteCoachLink?.id,
+        });
+      }
+
+      await deleteUser(currentUser);
+      await signOutUser();
+    },
+    [localDeviceMode, athleteCoachLink?.id, signOutUser]
+  );
+
   const updateCoachPermissions = useCallback(
     async (perms: CoachPermissions) => {
       if (!firebaseUser?.emailVerified) return;
@@ -1511,9 +1850,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveCachedProfile(uid, next);
         return next;
       });
-      setActiveSectionState(role === 'coach' ? 'coach' : 'dashboard');
+      commitNavigation(
+        {
+          section: role === 'coach' ? 'coach' : 'dashboard',
+          exerciseId: null,
+          historySessionId: null,
+          chatAthleteUid: null,
+        },
+        { replace: true }
+      );
     },
-    [firebaseUser]
+    [firebaseUser, commitNavigation]
   );
 
   const switchRole = useCallback(
@@ -1528,13 +1875,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveCachedProfile(uid, next);
         return next;
       });
-      if (role === 'coach') {
-        setActiveSectionState('coach');
-      } else {
-        setActiveSectionState('dashboard');
-      }
+      commitNavigation(
+        {
+          section: role === 'coach' ? 'coach' : 'dashboard',
+          exerciseId: null,
+          historySessionId: null,
+          chatAthleteUid: null,
+        },
+        { replace: true }
+      );
     },
-    [firebaseUser]
+    [firebaseUser, commitNavigation]
   );
 
   const dismissCoachCourseNotice = useCallback(() => {
@@ -1565,7 +1916,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unit,
     t,
     activeSection,
+    homeSection,
+    canGoBack,
     setActiveSection,
+    goBack,
+    registerBackHandler,
     selectedExerciseId,
     openExerciseDetail,
     clearSelectedExercise,
@@ -1619,6 +1974,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshAuthUser,
     enterLocalDeviceMode,
     signOutUser,
+    deleteCurrentAccount,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

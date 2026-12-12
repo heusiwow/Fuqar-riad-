@@ -361,7 +361,6 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
           : d
       )
     );
-    setPickerOpen(false);
   };
 
   const updateExerciseItem = (itemId: string, patch: Partial<WorkoutExerciseItem>) => {
@@ -983,50 +982,85 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
                         </div>
 
                         <div className="max-h-60 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800/70">
-                          {filteredExercises.map((ex) => (
-                            <div
-                              key={ex.id}
-                              className="py-2 px-2 hover:bg-neutral-50 dark:hover:bg-[#0F0F11] flex items-center justify-between gap-2.5 text-xs"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                <ExerciseThumbnail
-                                  exercise={ex}
-                                  size="sm"
-                                  onClick={() => openExercisePreview(ex.id)}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddExerciseToActiveDay(ex.id)}
-                                  className="min-w-0 flex-1 text-start cursor-pointer"
-                                >
-                                  <p className="font-medium truncate">
-                                    {isAr ? ex.nameAr : ex.nameEn}
-                                  </p>
-                                  <p className="text-[11px] text-neutral-500 truncate">
-                                    {isAr ? ex.nameEn : ex.nameAr}
-                                  </p>
-                                </button>
-                              </div>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => openExercisePreview(ex.id)}
-                                  title={isAr ? 'تفاصيل التمرين' : 'Exercise details'}
-                                  className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 hover:text-emerald-500 cursor-pointer"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddExerciseToActiveDay(ex.id)}
-                                  className="min-h-[30px] px-2.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                  {t.common.add}
-                                </button>
-                              </div>
+                          {filteredExercises.length === 0 ? (
+                            <div className="py-6 text-center space-y-2 text-xs text-neutral-500">
+                              <p>{t.common.noResults}</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExSearch('');
+                                  setExMuscleFilter('all');
+                                }}
+                                className="px-3 py-1 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold cursor-pointer"
+                              >
+                                {isAr ? 'مسح الفلاتر' : 'Reset Filters'}
+                              </button>
                             </div>
-                          ))}
+                          ) : (
+                            filteredExercises.map((ex) => {
+                              const isAdded = activeDay.exercises.some(
+                                (item) => item.exerciseId === ex.id
+                              );
+                              return (
+                                <div
+                                  key={ex.id}
+                                  className="py-2 px-2 hover:bg-neutral-50 dark:hover:bg-[#0F0F11] flex items-center justify-between gap-2.5 text-xs"
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                    <ExerciseThumbnail
+                                      exercise={ex}
+                                      size="sm"
+                                      onClick={() => openExercisePreview(ex.id)}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddExerciseToActiveDay(ex.id)}
+                                      className="min-w-0 flex-1 text-start cursor-pointer"
+                                    >
+                                      <p className="font-medium truncate">
+                                        {isAr ? ex.nameAr : ex.nameEn}
+                                      </p>
+                                      <p className="text-[11px] text-neutral-500 truncate">
+                                        {isAr ? ex.nameEn : ex.nameAr}
+                                      </p>
+                                    </button>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => openExercisePreview(ex.id)}
+                                      title={isAr ? 'تفاصيل التمرين' : 'Exercise details'}
+                                      className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 hover:text-emerald-500 cursor-pointer"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddExerciseToActiveDay(ex.id)}
+                                      className="min-h-[30px] px-2.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      {isAdded ? (isAr ? 'مضاف +' : 'Added +') : t.common.add}
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                        <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-neutral-500 tabular-nums">
+                            {isAr
+                              ? `تمت إضافة ${activeDay.exercises.length} تمرين لهذا اليوم`
+                              : `${activeDay.exercises.length} exercises in this day`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPickerOpen(false)}
+                            className="min-h-[30px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                          >
+                            {isAr ? 'تم / إغلاق القائمة' : 'Done'}
+                          </button>
                         </div>
                       </div>
                     )}

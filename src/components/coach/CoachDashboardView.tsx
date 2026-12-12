@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
@@ -83,6 +82,7 @@ export const CoachDashboardView: React.FC = () => {
     requestedCoachTab,
     clearRequestedCoachTab,
     setActiveSection,
+    registerBackHandler,
     openCoachChat,
     showToast,
   } = useApp();
@@ -176,6 +176,54 @@ export const CoachDashboardView: React.FC = () => {
 
   const [nowMs] = useState(() => Date.now());
   const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
+
+  // Register open Coach modals with Back & Escape
+  const hasAnyModal =
+    Boolean(migrationModalTab) ||
+    groupOpen ||
+    announceOpen ||
+    masterQrOpen ||
+    Boolean(qrLink) ||
+    Boolean(inspectLink) ||
+    Boolean(customCourseTarget) ||
+    Boolean(quickEditLink) ||
+    Boolean(reminderTarget);
+
+  useEffect(() => {
+    if (!hasAnyModal) return;
+    const closeTopModal = () => {
+      if (reminderTarget) setReminderTarget(null);
+      else if (quickEditLink) setQuickEditLink(null);
+      else if (customCourseTarget) setCustomCourseTarget(null);
+      else if (inspectLink) setInspectLink(null);
+      else if (qrLink) setQrLink(null);
+      else if (masterQrOpen) setMasterQrOpen(false);
+      else if (announceOpen) setAnnounceOpen(false);
+      else if (groupOpen) setGroupOpen(false);
+      else if (migrationModalTab) setMigrationModalTab(null);
+    };
+    const unreg = registerBackHandler(closeTopModal);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeTopModal();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [
+    hasAnyModal,
+    reminderTarget,
+    quickEditLink,
+    customCourseTarget,
+    inspectLink,
+    qrLink,
+    masterQrOpen,
+    announceOpen,
+    groupOpen,
+    migrationModalTab,
+    registerBackHandler,
+  ]);
 
   const activeAthleteUidsKey = useMemo(
     () =>
@@ -1061,38 +1109,18 @@ export const CoachDashboardView: React.FC = () => {
           </section>
         )}
 
-      <AnimatePresence mode="wait" initial={false}>
       {coachTab === 'accounts' && coachPermissions.manageFinance ? (
-        <motion.div
-          key="coach-tab-accounts"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        >
+        <div key="coach-tab-accounts">
           <GymAccountsView
             onOpenMigrationModal={(tab) => setMigrationModalTab(tab)}
           />
-        </motion.div>
+        </div>
       ) : coachTab === 'team' && coachPermissions.manageTeam ? (
-        <motion.div
-          key="coach-tab-team"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        >
+        <div key="coach-tab-team">
           <CoachTeamView />
-        </motion.div>
+        </div>
       ) : (
-        <motion.div
-          key="coach-tab-roster"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="space-y-6"
-        >
+        <div key="coach-tab-roster" className="space-y-6">
           {/* 4-Column Live KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-1">
@@ -1270,25 +1298,29 @@ export const CoachDashboardView: React.FC = () => {
                     >
                       {g.name}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingGroupId(g.id);
-                        setEditingGroupName(g.name);
-                      }}
-                      className="p-1.5 text-neutral-400 hover:text-emerald-500 cursor-pointer"
-                      aria-label={t.common.edit}
-                    >
-                      <Edit3 className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteGroup(g.id)}
-                      className="p-1.5 text-neutral-400 hover:text-red-500 cursor-pointer"
-                      aria-label={t.common.delete}
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                    {coachPermissions.manageAthletes && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingGroupId(g.id);
+                            setEditingGroupName(g.name);
+                          }}
+                          className="p-1.5 text-neutral-400 hover:text-emerald-500 cursor-pointer"
+                          aria-label={t.common.edit}
+                        >
+                          <Edit3 className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteGroup(g.id)}
+                          className="p-1.5 text-neutral-400 hover:text-red-500 cursor-pointer"
+                          aria-label={t.common.delete}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
               </div>
@@ -1309,6 +1341,19 @@ export const CoachDashboardView: React.FC = () => {
               : t.common.noResults}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {coachRoster.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedGroupId('all');
+                  setStatusFilter('all');
+                }}
+                className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                {isAr ? 'مسح الفلاتر وعرض الكل' : 'Reset Filters & Show All'}
+              </button>
+            )}
             {coachPermissions.manageQr && (
               <button
                 type="button"
@@ -1732,9 +1777,8 @@ export const CoachDashboardView: React.FC = () => {
           })}
         </div>
       )}
-        </motion.div>
+        </div>
       )}
-      </AnimatePresence>
 
       {/* Permanent Printable Master Coach QR Modal */}
       {masterQrOpen && (

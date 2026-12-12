@@ -10,6 +10,7 @@ export const ExerciseQuickDetailModal: React.FC = () => {
     previewExerciseId,
     openExercisePreview,
     closeExercisePreview,
+    registerBackHandler,
     t,
   } = useApp();
 
@@ -20,14 +21,18 @@ export const ExerciseQuickDetailModal: React.FC = () => {
 
   useEffect(() => {
     if (!previewExerciseId) return;
+    const unreg = registerBackHandler(closeExercisePreview);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeExercisePreview();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewExerciseId, closeExercisePreview]);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [previewExerciseId, closeExercisePreview, registerBackHandler]);
 
   return (
     <AnimatePresence>
@@ -54,7 +59,7 @@ export const ExerciseQuickDetailModal: React.FC = () => {
               type="button"
               onClick={closeExercisePreview}
               aria-label={t.common.close}
-              className="hidden sm:flex absolute top-3.5 end-3.5 z-10 min-h-[36px] min-w-[36px] items-center justify-center rounded-xl bg-white/90 dark:bg-[#17171A]/90 border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
+              className="flex absolute top-3.5 end-3.5 z-10 min-h-[38px] min-w-[38px] items-center justify-center rounded-xl bg-white/95 dark:bg-[#17171A]/95 border border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-200 hover:text-neutral-900 dark:hover:text-white shadow-sm cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

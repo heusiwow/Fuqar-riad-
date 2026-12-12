@@ -59,6 +59,7 @@ export const WelcomeRevealOverlay: React.FC<WelcomeRevealOverlayProps> = ({
     isCoach,
     language,
     dataLoading,
+    registerBackHandler,
   } = useApp();
 
   const [visible, setVisible] = useState<boolean>(() => {
@@ -122,6 +123,7 @@ export const WelcomeRevealOverlay: React.FC<WelcomeRevealOverlayProps> = ({
 
   useEffect(() => {
     if (!visible || dataLoading) return;
+    const unreg = registerBackHandler(dismiss);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         dismiss();
@@ -137,8 +139,11 @@ export const WelcomeRevealOverlay: React.FC<WelcomeRevealOverlayProps> = ({
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [visible, dataLoading, stage, triggerStart, dismiss]);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [visible, dataLoading, stage, triggerStart, dismiss, registerBackHandler]);
 
   const isAr = language === 'ar';
   const rawName =

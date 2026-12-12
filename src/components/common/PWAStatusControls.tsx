@@ -67,7 +67,7 @@ interface InstallGuideModalProps {
 }
 
 export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onClose }) => {
-  const { language, showToast } = useApp();
+  const { language, showToast, registerBackHandler } = useApp();
   const {
     isInstallable,
     isInstalled,
@@ -80,6 +80,19 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
     apkSizeBytes,
     install,
   } = usePWAInstall();
+
+  useEffect(() => {
+    if (!open) return;
+    const unreg = registerBackHandler(onClose);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose, registerBackHandler]);
 
   if (!open) return null;
 
@@ -388,12 +401,21 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
       <button
         type="button"
         onClick={handleClick}
+        aria-label={
+          compact
+            ? isAr
+              ? 'تثبيت التطبيق'
+              : 'Install App'
+            : isAr
+              ? 'تنزيل وتثبيت التطبيق'
+              : 'Install Offline App'
+        }
         className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-          compact ? 'min-h-[36px] px-2.5 text-xs' : 'w-full min-h-[40px] px-3 text-xs'
+          compact ? 'min-h-[38px] min-w-[38px] px-2 sm:px-2.5 text-xs' : 'w-full min-h-[40px] px-3 text-xs'
         }`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>
+        <span className={compact ? 'hidden sm:inline' : undefined}>
           {compact
             ? isAr
               ? 'تثبيت التطبيق'
@@ -688,20 +710,33 @@ export const OfflineAppCard: React.FC = () => {
 export const OfflineIndicator: React.FC = () => {
   const { language } = useApp();
   const isOnline = useOnlineStatus();
+  const [dismissed, setDismissed] = useState(false);
 
-  if (isOnline) return null;
+  useEffect(() => {
+    if (isOnline) setDismissed(false);
+  }, [isOnline]);
+
+  if (isOnline || dismissed) return null;
 
   return (
     <div
       role="status"
-      className="fixed bottom-16 lg:bottom-4 start-4 z-50 max-w-xs sm:max-w-sm inline-flex items-center gap-2 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-medium text-white shadow-lg border border-amber-400/40"
+      className="fixed bottom-[calc(4.25rem+var(--app-safe-bottom))] lg:bottom-4 start-4 z-50 max-w-xs sm:max-w-sm inline-flex items-center gap-2 rounded-xl bg-amber-600 px-3 py-2 text-xs font-medium text-white shadow-lg border border-amber-400/40"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
-      <span>
+      <span className="flex-1">
         {language === 'ar'
           ? 'وضع عدم الاتصال — التمارين والجلسات تعمل وتُحفظ محلياً للمزامنة'
           : 'Offline Mode — Workouts, guides & logs active locally'}
       </span>
+      <button
+        type="button"
+        onClick={() => setDismissed(true)}
+        aria-label={language === 'ar' ? 'إغلاق' : 'Dismiss'}
+        className="p-1 rounded-lg hover:bg-white/15 shrink-0 cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
 };

@@ -650,7 +650,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['activeProgramId', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['coachId', 'coachName', 'updatedAt'])
         );
-      allow delete: if false;
+      allow delete: if isValidId(userId) && isOwner(userId);
 
       // Isolated PII Subcollection (strictly owner-only)
       match /private/{docId} {
@@ -669,7 +669,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
-        allow delete: if false;
+        allow delete: if isValidId(userId) && isValidId(docId) && docId == 'info' && isOwner(userId);
       }
 
       // Custom Exercises

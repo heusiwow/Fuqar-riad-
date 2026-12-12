@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -19,7 +19,7 @@ import {
   generateSafeId,
   saveWorkoutTemplate,
 } from '../../services/firestoreService';
-import { Exercise, SetTechnique, WorkoutExerciseItem, WorkoutTemplate } from '../../types/ironlog';
+import { Exercise, MuscleGroup, SetTechnique, WorkoutExerciseItem, WorkoutTemplate } from '../../types/ironlog';
 import { toDisplayWeight, toStorageKg } from '../../utils/calculations';
 import { NumericInput } from '../common/NumericInput';
 import { ExerciseThumbnail } from '../exercises/ExerciseThumbnail';
@@ -35,6 +35,7 @@ export const WorkoutsView: React.FC = () => {
     workouts,
     openExercisePreview,
     startWorkoutFromTemplate,
+    registerBackHandler,
     showToast,
   } = useApp();
 
@@ -48,7 +49,34 @@ export const WorkoutsView: React.FC = () => {
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState('');
+  const [pickerMuscle, setPickerMuscle] = useState<MuscleGroup | 'all'>('all');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!builderOpen) return;
+    const unreg = registerBackHandler(() => setBuilderOpen(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !pickerOpen) setBuilderOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [builderOpen, pickerOpen, registerBackHandler]);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const unreg = registerBackHandler(() => setPickerOpen(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPickerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [pickerOpen, registerBackHandler]);
 
   const openBuilder = (w?: WorkoutTemplate) => {
     if (w) {
@@ -83,8 +111,6 @@ export const WorkoutsView: React.FC = () => {
         notes: '',
       },
     ]);
-    setPickerOpen(false);
-    setPickerSearch('');
   };
 
   const moveItem = (index: number, direction: -1 | 1) => {
@@ -176,14 +202,18 @@ export const WorkoutsView: React.FC = () => {
 
   const filteredPicker = useMemo(() => {
     const q = pickerSearch.trim().toLowerCase();
-    if (!q) return allExercises;
-    return allExercises.filter(
-      (ex) =>
+    return allExercises.filter((ex) => {
+      if (pickerMuscle !== 'all' && !ex.primaryMuscles.includes(pickerMuscle)) return false;
+      if (!q) return true;
+      return (
         ex.nameEn.toLowerCase().includes(q) ||
         ex.nameAr.toLowerCase().includes(q) ||
-        ex.primaryMuscles.some((m) => MUSCLE_LABELS[m].en.toLowerCase().includes(q) || MUSCLE_LABELS[m].ar.includes(q))
-    );
-  }, [allExercises, pickerSearch]);
+        ex.primaryMuscles.some(
+          (m) => MUSCLE_LABELS[m].en.toLowerCase().includes(q) || MUSCLE_LABELS[m].ar.includes(q)
+        )
+      );
+    });
+  }, [allExercises, pickerSearch, pickerMuscle]);
 
   if (builderOpen) {
     return (
@@ -520,70 +550,126 @@ export const WorkoutsView: React.FC = () => {
         {pickerOpen && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="w-full max-w-xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[85vh] flex flex-col overflow-hidden">
-              <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center gap-3">
-                <Search className="w-4 h-4 text-neutral-400 shrink-0" />
-                <input
-                  type="text"
-                  autoFocus
-                  value={pickerSearch}
-                  onChange={(e) => setPickerSearch(e.target.value)}
-                  placeholder={t.common.searchPlaceholder}
-                  className="flex-1 bg-transparent text-sm focus:outline-none"
-                />
+              <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center gap-2.5">
+                <div className="flex-1 min-w-[160px] flex items-center gap-2">
+                  <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={pickerSearch}
+                    onChange={(e) => setPickerSearch(e.target.value)}
+                    placeholder={t.common.searchPlaceholder}
+                    className="flex-1 bg-transparent text-sm focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={pickerMuscle}
+                  onChange={(e) => setPickerMuscle(e.target.value as MuscleGroup | 'all')}
+                  className="min-h-[36px] px-2.5 rounded-lg bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs"
+                >
+                  <option value="all">{t.common.all}</option>
+                  {(Object.keys(MUSCLE_LABELS) as MuscleGroup[]).map((m) => (
+                    <option key={m} value={m}>
+                      {tLabel(MUSCLE_LABELS[m], language)}
+                    </option>
+                  ))}
+                </select>
                 <button
+                  type="button"
                   onClick={() => setPickerOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                  aria-label={t.common.close}
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                {filteredPicker.map((ex) => (
-                  <div
-                    key={ex.id}
-                    className="w-full px-2.5 py-2 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/70 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <ExerciseThumbnail
-                        exercise={ex}
-                        size="sm"
-                        showVideoBadge
-                        onClick={() => openExercisePreview(ex.id)}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => addExerciseToDraft(ex)}
-                        className="min-w-0 flex-1 text-start cursor-pointer"
-                      >
-                        <p className="text-sm font-medium truncate">
-                          {language === 'ar' ? ex.nameAr : ex.nameEn}
-                        </p>
-                        <p className="text-xs text-neutral-500 truncate">
-                          {ex.primaryMuscles.map((m) => tLabel(MUSCLE_LABELS[m], language)).join(language === 'ar' ? '، ' : ', ')} ·{' '}
-                          {tLabel(EQUIPMENT_LABELS[ex.equipment], language)}
-                        </p>
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openExercisePreview(ex.id)}
-                        aria-label={language === 'ar' ? 'تفاصيل التمرين' : 'Exercise details'}
-                        className="p-2 rounded-lg hover:bg-neutral-200/70 dark:hover:bg-neutral-700/60 text-neutral-500 hover:text-emerald-500 cursor-pointer"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => addExerciseToDraft(ex)}
-                        aria-label={t.common.add}
-                        className="p-2 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
+                {filteredPicker.length === 0 ? (
+                  <div className="py-8 text-center space-y-2 text-xs text-neutral-500">
+                    <p>{t.common.noResults}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickerSearch('');
+                        setPickerMuscle('all');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-semibold cursor-pointer"
+                    >
+                      {language === 'ar' ? 'مسح الفلاتر' : 'Reset Filters'}
+                    </button>
                   </div>
-                ))}
+                ) : (
+                  filteredPicker.map((ex) => {
+                    const isAdded = items.some((it) => it.exerciseId === ex.id);
+                    return (
+                      <div
+                        key={ex.id}
+                        className="w-full px-2.5 py-2 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800/70 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <ExerciseThumbnail
+                            exercise={ex}
+                            size="sm"
+                            showVideoBadge
+                            onClick={() => openExercisePreview(ex.id)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => addExerciseToDraft(ex)}
+                            className="min-w-0 flex-1 text-start cursor-pointer"
+                          >
+                            <p className="text-sm font-medium truncate">
+                              {language === 'ar' ? ex.nameAr : ex.nameEn}
+                            </p>
+                            <p className="text-xs text-neutral-500 truncate">
+                              {ex.primaryMuscles.map((m) => tLabel(MUSCLE_LABELS[m], language)).join(language === 'ar' ? '، ' : ', ')} ·{' '}
+                              {tLabel(EQUIPMENT_LABELS[ex.equipment], language)}
+                            </p>
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openExercisePreview(ex.id)}
+                            aria-label={language === 'ar' ? 'تفاصيل التمرين' : 'Exercise details'}
+                            className="p-2 rounded-lg hover:bg-neutral-200/70 dark:hover:bg-neutral-700/60 text-neutral-500 hover:text-emerald-500 cursor-pointer"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => addExerciseToDraft(ex)}
+                            aria-label={t.common.add}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>
+                              {isAdded
+                                ? language === 'ar'
+                                  ? 'مضاف +'
+                                  : 'Added +'
+                                : t.common.add}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <div className="px-4 py-3 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 bg-neutral-50 dark:bg-[#0F0F11]">
+                <span className="text-xs text-neutral-500 tabular-nums">
+                  {language === 'ar'
+                    ? `تمت إضافة ${items.length} تمرين`
+                    : `${items.length} exercises added`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(false)}
+                  className="min-h-[36px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {language === 'ar' ? 'تم' : 'Done'}
+                </button>
               </div>
             </div>
           </div>

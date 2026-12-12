@@ -812,14 +812,25 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {todayInfo.activeProgram.scheduledDays.map((day, idx) => {
+                        {(language === 'ar' ? [5, 6, 0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6]).map((idx) => {
+                          const day =
+                            todayInfo.activeProgram!.scheduledDays.find((d) => d.dayIndex === idx) ??
+                            todayInfo.activeProgram!.scheduledDays[idx];
+                          if (!day) return null;
                           const wd = WEEKDAYS[idx];
                           const matchedWorkout =
-                            !day.isRestDay && day.workoutId
+                            !day.isRestDay && (day.workoutId || day.workoutName)
                               ? todayInfo.workoutsPool.find(
                                   (w) => w.id === day.workoutId || (day.workoutName && w.name === day.workoutName)
                                 )
                               : null;
+                          const dayLabel = day.isRestDay
+                            ? t.programs.restDay
+                            : matchedWorkout?.name ||
+                              day.workoutName ||
+                              (language === 'ar'
+                                ? 'يوم تمرين (بدون تمارين)'
+                                : 'Unlinked training day');
                           return (
                             <div
                               key={idx}
@@ -829,10 +840,14 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
                                 <span className="font-semibold text-neutral-500">
                                   {language === 'ar' ? wd.ar : wd.shortEn}
                                 </span>
-                                <span className="font-medium truncate">
-                                  {day.isRestDay
-                                    ? t.programs.restDay
-                                    : day.workoutName || t.programs.restDay}
+                                <span
+                                  className={`font-medium truncate ${
+                                    !day.isRestDay && !matchedWorkout && !day.workoutName
+                                      ? 'text-amber-600 dark:text-amber-400'
+                                      : ''
+                                  }`}
+                                >
+                                  {dayLabel}
                                 </span>
                               </div>
                               {matchedWorkout && matchedWorkout.exercises.length > 0 && (

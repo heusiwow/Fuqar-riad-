@@ -41,6 +41,7 @@ export const CoachTeamView: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<CoachTeamMember | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Form drafts
   const [displayName, setDisplayName] = useState('');
@@ -217,6 +218,7 @@ export const CoachTeamView: React.FC = () => {
   const handleDelete = async (memberId: string) => {
     try {
       await deleteCoachTeamMember(memberId);
+      setConfirmDeleteId(null);
       showToast(t.common.savedSuccess);
     } catch (err) {
       showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
@@ -364,14 +366,33 @@ export const CoachTeamView: React.FC = () => {
                 <Edit3 className="w-3.5 h-3.5" />
                 {t.common.edit}
               </button>
-              <button
-                type="button"
-                onClick={() => void handleDelete(supervisor.id)}
-                className="min-h-[38px] px-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-rose-500/10 text-rose-500 cursor-pointer"
-                aria-label={t.common.delete}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {confirmDeleteId === supervisor.id ? (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(supervisor.id)}
+                    className="min-h-[38px] px-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {t.common.confirm}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="min-h-[38px] px-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs cursor-pointer"
+                  >
+                    {t.common.cancel}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(supervisor.id)}
+                  className="min-h-[38px] px-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-rose-500/10 text-rose-500 cursor-pointer"
+                  aria-label={t.common.delete}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -435,10 +456,21 @@ export const CoachTeamView: React.FC = () => {
           </div>
         </div>
       ) : staffMembers.length === 0 ? (
-        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-8 text-center text-xs text-neutral-500">
-          {isAr
-            ? 'لا يوجد أعضاء تحت هذا الفلتر حالياً.'
-            : 'No staff members match the selected filter.'}
+        <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-8 text-center text-xs text-neutral-500 space-y-2.5">
+          <p>
+            {isAr
+              ? 'لا يوجد أعضاء تحت هذا الفلتر حالياً.'
+              : 'No staff members match the selected filter.'}
+          </p>
+          {roleFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setRoleFilter('all')}
+              className="min-h-[34px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+            >
+              {isAr ? 'عرض كل الأعضاء' : 'Show All Staff'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -527,14 +559,33 @@ export const CoachTeamView: React.FC = () => {
                   <Edit3 className="w-3 h-3" />
                   {t.common.edit}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(member.id)}
-                  className="min-h-[34px] px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:bg-rose-500/10 text-rose-500 cursor-pointer ms-auto"
-                  aria-label={t.common.delete}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {confirmDeleteId === member.id ? (
+                  <div className="inline-flex items-center gap-1 ms-auto">
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(member.id)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      {t.common.confirm}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[34px] px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 text-[11px] cursor-pointer"
+                    >
+                      {t.common.cancel}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(member.id)}
+                    className="min-h-[34px] px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:bg-rose-500/10 text-rose-500 cursor-pointer ms-auto"
+                    aria-label={t.common.delete}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

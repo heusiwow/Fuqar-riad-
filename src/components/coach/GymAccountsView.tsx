@@ -925,32 +925,53 @@ export const GymAccountsView: React.FC<GymAccountsViewProps> = ({
       {filteredSubs.length === 0 ? (
         <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-10 text-center space-y-3">
           <Wallet className="w-8 h-8 text-emerald-500 mx-auto opacity-80" />
-          <p className="text-sm font-semibold">
-            {isAr ? 'لا توجد اشتراكات مسجلة في السجل بعد' : 'No gym subscriptions recorded yet'}
-          </p>
-          <p className="text-xs text-neutral-500 max-w-md mx-auto">
-            {savedTiers.length === 0
-              ? isAr
-                ? 'ابدأ أولاً بتحديد فئات وأسعار قاعتك بالدينار العراقي، ثم سجّل المشتركين بضغطة واحدة.'
-                : 'Start by defining your fixed IQD gym categories, then register members in one tap.'
-              : isAr
-                ? 'اضغط على أي فئة أعلاه أو على «تسجيل اشتراك» لإضافة مشترك جديد.'
-                : 'Tap any category above or click "Add Member" to record a subscription.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => (savedTiers.length === 0 ? void openTiersModal() : openNewSubModal())}
-            className="min-h-[42px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-          >
-            {savedTiers.length === 0 ? <Settings2 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {savedTiers.length === 0
-              ? isAr
-                ? 'إعداد الفئات والأسعار'
-                : 'Set Fixed Categories'
-              : isAr
-                ? 'تسجيل أول اشتراك'
-                : 'Add First Subscription'}
-          </button>
+          {gymSubscriptions.length > 0 ? (
+            <>
+              <p className="text-sm font-semibold">
+                {isAr ? 'لا توجد اشتراكات مطابقة للبحث أو الفلتر' : 'No subscriptions match your filter'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setStatusFilter('all');
+                  setTierFilter('all');
+                }}
+                className="min-h-[40px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                {isAr ? 'مسح الفلاتر وعرض الكل' : 'Reset Filters & Show All'}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold">
+                {isAr ? 'لا توجد اشتراكات مسجلة في السجل بعد' : 'No gym subscriptions recorded yet'}
+              </p>
+              <p className="text-xs text-neutral-500 max-w-md mx-auto">
+                {savedTiers.length === 0
+                  ? isAr
+                    ? 'ابدأ أولاً بتحديد فئات وأسعار قاعتك بالدينار العراقي، ثم سجّل المشتركين بضغطة واحدة.'
+                    : 'Start by defining your fixed IQD gym categories, then register members in one tap.'
+                  : isAr
+                    ? 'اضغط على أي فئة أعلاه أو على «تسجيل اشتراك» لإضافة مشترك جديد.'
+                    : 'Tap any category above or click "Add Member" to record a subscription.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => (savedTiers.length === 0 ? void openTiersModal() : openNewSubModal())}
+                className="min-h-[42px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                {savedTiers.length === 0 ? <Settings2 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                {savedTiers.length === 0
+                  ? isAr
+                    ? 'إعداد الفئات والأسعار'
+                    : 'Set Fixed Categories'
+                  : isAr
+                    ? 'تسجيل أول اشتراك'
+                    : 'Add First Subscription'}
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-2.5">

@@ -24,6 +24,7 @@ export const HistoryView: React.FC = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(selectedHistorySessionId);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (selectedHistorySessionId) {
@@ -53,6 +54,7 @@ export const HistoryView: React.FC = () => {
     if (!firebaseUser) return;
     try {
       await deleteSessionHistory(firebaseUser.uid, sessionId);
+      setConfirmDeleteId(null);
       showToast(t.common.savedSuccess);
     } catch {
       showToast(t.common.errorGeneric, 'error');
@@ -119,8 +121,28 @@ export const HistoryView: React.FC = () => {
 
       {/* History List */}
       {filtered.length === 0 ? (
-        <div className="py-14 text-center bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl text-sm text-neutral-500">
-          {t.history.noHistory}
+        <div className="py-14 px-4 text-center bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl text-sm text-neutral-500 space-y-3">
+          <p>
+            {sessions.length === 0
+              ? t.history.noHistory
+              : language === 'ar'
+                ? 'لا توجد جلسات مطابقة للفلاتر المحددة.'
+                : 'No logged sessions match the selected filters.'}
+          </p>
+          {sessions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setExerciseFilter('all');
+                setProgramFilter('all');
+                setFromDate('');
+                setToDate('');
+              }}
+              className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+            >
+              {language === 'ar' ? 'مسح الفلاتر وعرض الكل' : 'Reset Filters'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -238,14 +260,37 @@ export const HistoryView: React.FC = () => {
                       ))}
                     </div>
 
-                    <div className="flex justify-end">
-                      <button
-                        onClick={() => handleDelete(s.id)}
-                        className="min-h-[36px] px-3 rounded-xl border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        {t.history.deleteSession}
-                      </button>
+                    <div className="flex justify-end items-center gap-2">
+                      {confirmDeleteId === s.id ? (
+                        <>
+                          <span className="text-xs text-red-600 dark:text-red-400 font-medium">
+                            {language === 'ar' ? 'تأكيد حذف الجلسة؟' : 'Delete this session?'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(s.id)}
+                            className="min-h-[36px] px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {t.common.confirm}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-[36px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs font-medium cursor-pointer"
+                          >
+                            {t.common.cancel}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(s.id)}
+                          className="min-h-[36px] px-3 rounded-xl border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {t.history.deleteSession}
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

@@ -85,9 +85,101 @@ function getGeminiClient() {
   });
 }
 
+const STATIC_ALLOWED_ORIGINS = new Set<string>([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+]);
+
+function normalizeOrigin(raw: string | undefined | null): string | null {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}`.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function buildAllowedOrigins(): Set<string> {
+  const allowed = new Set<string>(STATIC_ALLOWED_ORIGINS);
+  const envUrls = [
+    process.env.APP_URL,
+    process.env.RENDER_EXTERNAL_URL,
+    ...(process.env.CORS_ORIGINS ?? '').split(','),
+  ];
+  for (const candidate of envUrls) {
+    const normalized = normalizeOrigin(candidate);
+    if (normalized) {
+      allowed.add(normalized);
+    }
+  }
+  return allowed;
+}
+
+function isOriginAllowed(originHeader: string, reqHostHeader: string | undefined, allowedOrigins: Set<string>): boolean {
+  const normalizedOrigin = normalizeOrigin(originHeader);
+  if (!normalizedOrigin) return false;
+  if (allowedOrigins.has(normalizedOrigin)) return true;
+
+  if (reqHostHeader) {
+    try {
+      const originHost = new URL(normalizedOrigin).host.toLowerCase();
+      const firstReqHost = reqHostHeader.split(',')[0]?.trim().toLowerCase();
+      if (firstReqHost && originHost === firstReqHost) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
 async function startServer() {
   const app = express();
+  app.set('trust proxy', true);
   app.use(express.json({ limit: '2mb' }));
+
+  const allowedOrigins = buildAllowedOrigins();
+  app.use('/api', (req, res, next) => {
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    const requestHost =
+      (typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : undefined) ??
+      req.headers.host;
+
+    res.setHeader('Vary', 'Origin');
+
+    if (originHeader) {
+      if (!isOriginAllowed(originHeader, requestHost, allowedOrigins)) {
+        if (req.method === 'OPTIONS') {
+          res.status(403).json({ error: 'Origin not allowed' });
+          return;
+        }
+        next();
+        return;
+      }
+
+      res.setHeader('Access-Control-Allow-Origin', originHeader);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    next();
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, aiConfigured: Boolean(process.env.GEMINI_API_KEY) });

@@ -64,6 +64,7 @@ export const AnalyticsView: React.FC = () => {
   const [goalTargetReps, setGoalTargetReps] = useState('10');
   const [goalDate, setGoalDate] = useState('');
   const [savingGoal, setSavingGoal] = useState(false);
+  const [confirmDeleteGoalId, setConfirmDeleteGoalId] = useState<string | null>(null);
 
   // Exercises that actually appear in logged sessions first
   const loggedExerciseIds = useMemo(() => {
@@ -263,6 +264,7 @@ export const AnalyticsView: React.FC = () => {
     if (!firebaseUser) return;
     try {
       await deletePerformanceGoal(firebaseUser.uid, goalId);
+      setConfirmDeleteGoalId(null);
       showToast(t.common.savedSuccess);
     } catch {
       showToast(t.common.errorGeneric, 'error');
@@ -331,6 +333,27 @@ export const AnalyticsView: React.FC = () => {
               className="flex-1 min-h-[40px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs font-mono"
             />
           </div>
+        </div>
+      )}
+
+      {sessions.length > 0 && periodSessions.length === 0 && period !== 'all' && (
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <p className="text-amber-700 dark:text-amber-300">
+            {period === 'custom' && fromDate && toDate && fromDate > toDate
+              ? language === 'ar'
+                ? 'تاريخ البداية أحدث من تاريخ النهاية — يرجى تعديل النطاق لعرض التحليلات.'
+                : 'Start date is after end date — adjust the custom range to view analytics.'
+              : language === 'ar'
+                ? 'لا توجد جلسات مسجلة ضمن الفترة المحددة حالياً.'
+                : 'No workout sessions recorded in the selected time period.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setPeriod('all')}
+            className="min-h-[34px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shrink-0 cursor-pointer"
+          >
+            {language === 'ar' ? 'عرض كل الفترات' : 'Show All Time'}
+          </button>
         </div>
       )}
 
@@ -436,7 +459,22 @@ export const AnalyticsView: React.FC = () => {
           </form>
         )}
 
-        {goals.length > 0 && (
+        {goals.length === 0 && !goalFormOpen ? (
+          <div className="p-5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-dashed border-neutral-300 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <p className="text-neutral-500">
+              {language === 'ar'
+                ? 'حدد هدفاً رقمياً للوزن أو التكرارات أو 1RM لتتم متابعة تقدمك تلقائياً مع أرقامك القياسية.'
+                : 'Set a target weight, rep count, or estimated 1RM goal to track automatically alongside your PRs.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setGoalFormOpen(true)}
+              className="min-h-[36px] px-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold shrink-0 cursor-pointer"
+            >
+              {t.apex.newGoal}
+            </button>
+          </div>
+        ) : goals.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {goals.map((g) => {
               const prog = evaluateGoalProgress(g, personalRecords);
@@ -466,13 +504,33 @@ export const AnalyticsView: React.FC = () => {
                         <CheckCircle2 className="w-3 h-3" />
                         {g.status === 'achieved' ? t.apex.goalAchieved : t.apex.goalActive}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteGoal(g.id)}
-                        className="p-1.5 rounded-lg text-neutral-400 hover:text-red-500 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {confirmDeleteGoalId === g.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteGoal(g.id)}
+                            className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            {t.common.confirm}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteGoalId(null)}
+                            className="px-2 py-1 rounded-lg border border-neutral-200 dark:border-neutral-800 text-[11px] cursor-pointer"
+                          >
+                            {t.common.cancel}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteGoalId(g.id)}
+                          className="p-1.5 rounded-lg text-neutral-400 hover:text-red-500 cursor-pointer"
+                          aria-label={t.common.delete}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-neutral-200 dark:bg-neutral-800 overflow-hidden">
@@ -490,7 +548,7 @@ export const AnalyticsView: React.FC = () => {
               );
             })}
           </div>
-        )}
+        ) : null}
       </section>
 
       {/* Strength Progression Chart */}

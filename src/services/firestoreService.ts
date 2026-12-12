@@ -64,6 +64,7 @@ import {
   localGetAthleteBundle,
   localGetCollection,
   localGetSubcollection,
+  localClearAllData,
   localPatchCollectionItem,
   localPatchSubcollectionItem,
   localSaveAthleteBundle,
@@ -3529,6 +3530,194 @@ export async function deleteGymSupplementItem(
     true
   );
 }
+
+async function deleteDocRefsInBatches(refs: Array<ReturnType<typeof doc>>, pathLabel: string): Promise<void> {
+  if (refs.length === 0) return;
+  for (let i = 0; i < refs.length; i += 400) {
+    const chunk = refs.slice(i, i + 400);
+    const batch = writeBatch(db);
+    chunk.forEach((r) => batch.delete(r));
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, pathLabel);
+    }
+  }
+}
+
+export async function deleteUserAccountData(
+  uid: string,
+  opts?: { isCoach?: boolean; athleteCoachLinkId?: string }
+): Promise<void> {
+  if (!uid) return;
+
+  if (isLocalDeviceUid(uid) || isLocalDeviceModeEnabled()) {
+    localClearAllData();
+    return;
+  }
+
+  // 1. Delete measurement photos in Firebase Storage (if any) before removing measurement docs
+  try {
+    const measSnap = await getDocs(query(collection(db, 'users', uid, 'measurements'), where('userId', '==', uid)));
+    const photoDeletes = measSnap.docs
+      .map((d) => (d.data() as BodyMeasurement).photoPath)
+      .filter((p): p is string => Boolean(p && typeof p === 'string'))
+      .map((photoPath) =>
+        deleteObject(ref(storage, photoPath)).catch(() => {
+          // Ignore missing or already-removed storage objects
+        })
+      );
+    if (photoDeletes.length > 0) {
+      await Promise.all(photoDeletes);
+    }
+  } catch {
+    // Continue deletion even if storage cleanup has nothing to remove
+  }
+
+  // 2. Anonymize and archive active athlete coaching link(s) so coach roster shows no stale PII
+  try {
+    const athleteLinksSnap = await getDocs(
+      query(collection(db, 'coachingLinks'), where('athleteUid', '==', uid))
+    );
+    const linkIds = new Set<string>(athleteLinksSnap.docs.map((d) => d.id));
+    if (opts?.athleteCoachLinkId) {
+      linkIds.add(opts.athleteCoachLinkId);
+    }
+    await Promise.all(
+      Array.from(linkIds).map((linkId) =>
+        updateDoc(doc(db, 'coachingLinks', linkId), {
+          athleteName: 'Deleted User',
+          status: 'archived',
+          updatedAt: serverTimestamp(),
+        }).catch(() => {
+          // Link may already be deleted or inaccessible
+        })
+      )
+    );
+  } catch {
+    // Non-fatal if athlete had no active coaching links
+  }
+
+  // 3. Delete all user-owned subcollection documents while users/{uid} still exists
+  const userSubcollections = [
+    'customExercises',
+    'exerciseNotes',
+    'workouts',
+    'programs',
+    'sessions',
+    'personalRecords',
+    'goals',
+    'measurements',
+    'macros',
+    'reminders',
+  ] as const;
+
+  for (const sub of userSubcollections) {
+    const subPath = `users/${uid}/${sub}`;
+    try {
+      const snap = await getDocs(query(collection(db, 'users', uid, sub), where('userId', '==', uid)));
+      await deleteDocRefsInBatches(
+        snap.docs.map((d) => d.ref),
+        subPath
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, subPath);
+    }
+  }
+
+  // Delete active live session doc if present
+  try {
+    const activeRef = doc(db, 'users', uid, 'activeSession', 'current');
+    const activeSnap = await getDoc(activeRef);
+    if (activeSnap.exists()) {
+      await deleteDoc(activeRef);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/activeSession/current`);
+  }
+
+  // 4. Delete messages sent by this user (respecting list rules on coachId / athleteUid)
+  try {
+    const msgSnaps = await Promise.all([
+      getDocs(query(collection(db, 'coachMessages'), where('athleteUid', '==', uid))),
+      getDocs(query(collection(db, 'coachMessages'), where('coachId', '==', uid))),
+    ]);
+    const seenMsgPaths = new Set<string>();
+    const msgRefs: Array<ReturnType<typeof doc>> = [];
+    for (const snap of msgSnaps) {
+      for (const d of snap.docs) {
+        if ((d.data() as CoachMessage).senderId === uid && !seenMsgPaths.has(d.ref.path)) {
+          seenMsgPaths.add(d.ref.path);
+          msgRefs.push(d.ref);
+        }
+      }
+    }
+    await deleteDocRefsInBatches(msgRefs, 'coachMessages');
+  } catch {
+    // Non-fatal if user has no deletable messages
+  }
+
+  // 5. Delete any coach-owned top-level workspace collections for this uid
+  const coachCollections = [
+    'coachGroups',
+    'coachingLinks',
+    'coachAssignments',
+    'coachCodes',
+    'gymSubscriptions',
+    'coachTeamMembers',
+  ] as const;
+
+  for (const colName of coachCollections) {
+    try {
+      const snap = await getDocs(query(collection(db, colName), where('coachId', '==', uid)));
+      await deleteDocRefsInBatches(
+        snap.docs.map((d) => d.ref),
+        colName
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, colName);
+    }
+  }
+
+  try {
+    const storeRef = doc(db, 'gymStores', uid);
+    const storeSnap = await getDoc(storeRef);
+    if (storeSnap.exists()) {
+      await deleteDoc(storeRef);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `gymStores/${uid}`);
+  }
+
+  // 6. Delete isolated PII document and root user profile last
+  try {
+    const privateRef = doc(db, 'users', uid, 'private', 'info');
+    const privateSnap = await getDoc(privateRef);
+    if (privateSnap.exists()) {
+      await deleteDoc(privateRef);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/private/info`);
+  }
+
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
+  }
+
+  // 7. Clear cached local storage entries for this user
+  try {
+    localStorage.removeItem(`apex_cached_profile_${uid}`);
+    localStorage.removeItem(getLocalActiveSessionKey(uid));
+    localStorage.removeItem(`apex_role_selected_${uid}`);
+    localStorage.removeItem(`apex_course_notice_${uid}`);
+    sessionStorage.removeItem('apex_pending_join_code');
+  } catch {
+    // Ignore storage access issues
+  }
+}
+
 
 
 

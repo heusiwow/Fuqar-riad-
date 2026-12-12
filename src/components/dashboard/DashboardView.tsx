@@ -130,6 +130,7 @@ export const DashboardView: React.FC = () => {
     pendingJoinCode,
     clearPendingJoinCode,
     setActiveSection,
+    registerBackHandler,
     openHistorySession,
     openExerciseDetail,
     openExercisePreview,
@@ -149,9 +150,28 @@ export const DashboardView: React.FC = () => {
     }
   }, [pendingJoinCode]);
 
+  React.useEffect(() => {
+    if (!scannerOpen) return;
+    const unreg = registerBackHandler(() => setScannerOpen(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setScannerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unreg();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [scannerOpen, registerBackHandler]);
+
   const jsDay = new Date().getDay();
   const mondayIdx = jsDay === 0 ? 6 : jsDay - 1;
-  const todaySchedule = activeProgram?.scheduledDays[mondayIdx];
+  const orderedWeekdayIndices = useMemo(
+    () => (language === 'ar' ? [5, 6, 0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6]),
+    [language]
+  );
+  const todaySchedule =
+    activeProgram?.scheduledDays.find((d) => d.dayIndex === mondayIdx) ??
+    activeProgram?.scheduledDays[mondayIdx];
   const todayWorkoutTemplate = todaySchedule && !todaySchedule.isRestDay
     ? (todaySchedule.workoutId
         ? workouts.find((w) => w.id === todaySchedule.workoutId)
@@ -492,25 +512,39 @@ export const DashboardView: React.FC = () => {
                 )}
               </>
             ) : activeProgram ? (
-              todaySchedule && !todaySchedule.isRestDay && todaySchedule.workoutName ? (
-                <>
-                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-                    {todaySchedule.workoutName}
-                  </h1>
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    {activeProgram.name} · {tLabel(SPLIT_LABELS[activeProgram.splitType], language)}
-                    {todayWorkoutTemplate
-                      ? ` · ${todayWorkoutTemplate.exercises.length} ${t.workouts.exercisesInWorkout}`
-                      : ''}
-                  </p>
-                  {todayMuscles.labelEn && (
-                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                      {language === 'ar'
-                        ? `عضلات اليوم: ${todayMuscles.labelAr}`
-                        : `Today's muscles: ${todayMuscles.labelEn}`}
+              todaySchedule && !todaySchedule.isRestDay ? (
+                todayWorkoutTemplate ? (
+                  <>
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+                      {todayWorkoutTemplate.name || todaySchedule.workoutName}
+                    </h1>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                      {activeProgram.name} · {tLabel(SPLIT_LABELS[activeProgram.splitType], language)}
+                      {` · ${todayWorkoutTemplate.exercises.length} ${t.workouts.exercisesInWorkout}`}
                     </p>
-                  )}
-                </>
+                    {todayMuscles.labelEn && (
+                      <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        {language === 'ar'
+                          ? `عضلات اليوم: ${todayMuscles.labelAr}`
+                          : `Today's muscles: ${todayMuscles.labelEn}`}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <h1 className="text-xl font-bold tracking-tight">
+                      {todaySchedule.workoutName ||
+                        (language === 'ar'
+                          ? 'يوم تمرين بانتظار إضافة تمارين'
+                          : 'Training Day Without Linked Exercises')}
+                    </h1>
+                    <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-2xl">
+                      {language === 'ar'
+                        ? 'هذا اليوم محدد كيوم تمرين في برنامجك، لكن لم تُضف له تمارين بعد. أضف تمارينه من البرامج أو ابدأ تمريناً حراً الآن.'
+                        : 'Today is set as a training day in your program, but no exercises are linked yet. Add exercises in Programs or start a quick workout now.'}
+                    </p>
+                  </>
+                )
               ) : (
                 <>
                   <h1 className="text-xl font-bold tracking-tight">{t.dashboard.restDayTitle}</h1>
@@ -548,7 +582,7 @@ export const DashboardView: React.FC = () => {
               </button>
             ) : (
               <>
-                {!activeProgram && (
+                {!activeProgram ? (
                   <button
                     onClick={() => setActiveSection('programs')}
                     className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
@@ -556,7 +590,15 @@ export const DashboardView: React.FC = () => {
                     <Plus className="w-4 h-4" />
                     {t.dashboard.createProgramBtn}
                   </button>
-                )}
+                ) : todaySchedule && !todaySchedule.isRestDay ? (
+                  <button
+                    onClick={() => setActiveSection('programs')}
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    {language === 'ar' ? 'إضافة تمارين لليوم' : 'Add Exercises to Day'}
+                  </button>
+                ) : null}
                 <button
                   onClick={startBlankWorkout}
                   className="min-h-[44px] px-5 py-2.5 rounded-full border border-neutral-300 dark:border-white/15 hover:bg-neutral-100 dark:hover:bg-white/[0.06] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
@@ -885,8 +927,9 @@ export const DashboardView: React.FC = () => {
               <h2 className="text-base font-semibold">{t.dashboard.recentActivity}</h2>
               {sessions.length > 0 && (
                 <button
+                  type="button"
                   onClick={() => setActiveSection('history')}
-                  className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                  className="min-h-[36px] px-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   {t.nav.history}
                   <ArrowUpRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
@@ -901,8 +944,9 @@ export const DashboardView: React.FC = () => {
                   {t.dashboard.noHistoryYet}
                 </p>
                 <button
+                  type="button"
                   onClick={() => setActiveSection('workouts')}
-                  className="px-4 py-2 rounded-xl bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 text-xs font-medium"
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 text-xs font-medium cursor-pointer"
                 >
                   {t.workouts.newWorkout}
                 </button>
@@ -942,8 +986,9 @@ export const DashboardView: React.FC = () => {
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">{t.dashboard.muscleDistribution}</h2>
               <button
+                type="button"
                 onClick={() => setActiveSection('analytics')}
-                className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                className="min-h-[36px] px-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 {t.nav.analytics}
                 <ArrowUpRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
@@ -991,8 +1036,9 @@ export const DashboardView: React.FC = () => {
                 {t.dashboard.upcomingSchedule}
               </h2>
               <button
+                type="button"
                 onClick={() => setActiveSection('programs')}
-                className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+                className="min-h-[36px] px-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
               >
                 {t.nav.programs}
               </button>
@@ -1013,9 +1059,22 @@ export const DashboardView: React.FC = () => {
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  {activeProgram.scheduledDays.map((day, idx) => {
+                  {orderedWeekdayIndices.map((idx) => {
+                    const day =
+                      activeProgram.scheduledDays.find((d) => d.dayIndex === idx) ??
+                      activeProgram.scheduledDays[idx];
+                    if (!day) return null;
                     const wd = WEEKDAYS[idx];
                     const isToday = idx === mondayIdx;
+                    const matchedWorkout =
+                      !day.isRestDay && day.workoutId
+                        ? workouts.find((w) => w.id === day.workoutId)
+                        : undefined;
+                    const displayLabel = day.isRestDay
+                      ? t.programs.restDay
+                      : matchedWorkout?.name ||
+                        day.workoutName ||
+                        (language === 'ar' ? 'يوم تمرين (بدون تمارين)' : 'Unlinked training day');
                     return (
                       <div
                         key={idx}
@@ -1028,8 +1087,14 @@ export const DashboardView: React.FC = () => {
                         <span className={isToday ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500'}>
                           {language === 'ar' ? wd.ar : wd.shortEn}
                         </span>
-                        <span className="truncate max-w-[160px]">
-                          {day.isRestDay ? t.programs.restDay : day.workoutName || t.programs.restDay}
+                        <span
+                          className={`truncate max-w-[160px] ${
+                            !day.isRestDay && !matchedWorkout && !day.workoutName
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : ''
+                          }`}
+                        >
+                          {displayLabel}
                         </span>
                       </div>
                     );
@@ -1077,8 +1142,9 @@ export const DashboardView: React.FC = () => {
                 {t.apex.goalsTitle}
               </h2>
               <button
+                type="button"
                 onClick={() => setActiveSection('analytics')}
-                className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                className="min-h-[36px] px-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
               >
                 {t.nav.analytics}
               </button>
@@ -1131,8 +1197,9 @@ export const DashboardView: React.FC = () => {
               </h2>
               {stats.prRecords.length > 0 && (
                 <button
+                  type="button"
                   onClick={() => setActiveSection('analytics')}
-                  className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="min-h-[36px] px-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                 >
                   {t.common.all}
                 </button>

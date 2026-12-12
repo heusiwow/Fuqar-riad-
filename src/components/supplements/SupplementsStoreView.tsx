@@ -81,6 +81,7 @@ export const SupplementsStoreView: React.FC = () => {
   const [scanBanner, setScanBanner] = useState<'matched' | 'new' | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [confirmDeleteItemId, setConfirmDeleteItemId] = useState<string | null>(null);
 
   const hasAccess = isCoach || Boolean(athleteCoachLink?.coachId && profile?.coachId);
   const ownerCoachId = isCoach ? firebaseUser?.uid || '' : athleteCoachLink?.coachId || '';
@@ -212,7 +213,9 @@ export const SupplementsStoreView: React.FC = () => {
       const rawParsedPrice =
         formState.price.trim() === '' ? undefined : parseNormalizedNumber(formState.price);
       const parsedPrice =
-        rawParsedPrice !== null && rawParsedPrice !== undefined ? rawParsedPrice : undefined;
+        rawParsedPrice !== null && rawParsedPrice !== undefined
+          ? Math.max(0, rawParsedPrice)
+          : undefined;
       const parsedQty = Math.max(0, Math.round(parseNormalizedNumber(formState.quantity) ?? 0));
 
       await upsertGymSupplementItem(
@@ -262,6 +265,7 @@ export const SupplementsStoreView: React.FC = () => {
     setBusyItemId(itemId);
     try {
       await deleteGymSupplementItem(ownerCoachId, itemId, gymStore, storeMeta);
+      setConfirmDeleteItemId(null);
       showToast(t.common.savedSuccess, 'success');
     } catch (err) {
       showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
@@ -425,6 +429,19 @@ export const SupplementsStoreView: React.FC = () => {
           <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
             {items.length === 0 ? (isCoach ? ts.emptyCoach : ts.emptyAthlete) : t.common.noResults}
           </p>
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedCategory('all');
+                setInStockOnly(false);
+              }}
+              className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+            >
+              {isAr ? 'مسح الفلاتر وعرض الكل' : 'Reset Filters'}
+            </button>
+          )}
           {isCoach && items.length === 0 && (
             <button
               type="button"
@@ -532,15 +549,36 @@ export const SupplementsStoreView: React.FC = () => {
                           <Edit3 className="w-3.5 h-3.5" />
                           {t.common.edit}
                         </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleDeleteItem(item.id)}
-                          className="min-h-[36px] min-w-[36px] rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-red-500/10 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                          aria-label={t.common.delete}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {confirmDeleteItemId === item.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleDeleteItem(item.id)}
+                              className="min-h-[36px] px-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              {t.common.confirm}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setConfirmDeleteItemId(null)}
+                              className="min-h-[36px] px-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-[11px] cursor-pointer"
+                            >
+                              {t.common.cancel}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteItemId(item.id)}
+                            className="min-h-[36px] min-w-[36px] rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-red-500/10 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                            aria-label={t.common.delete}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}

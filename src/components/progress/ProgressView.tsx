@@ -30,6 +30,9 @@ export const ProgressView: React.FC = () => {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [savingMeasure, setSavingMeasure] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; date: string } | null>(null);
+  const [confirmDeleteMeasId, setConfirmDeleteMeasId] = useState<string | null>(null);
+  const [confirmDeleteMacroDate, setConfirmDeleteMacroDate] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const [chartMetric, setChartMetric] = useState<'bodyWeightKg' | 'waistCm' | 'armCm' | 'chestCm' | 'thighCm'>(
     'bodyWeightKg'
@@ -66,7 +69,29 @@ export const ProgressView: React.FC = () => {
   const handleSaveMeasurement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
+
+    const hasAnyValue = Boolean(
+      bodyWeightInput ||
+        armCm ||
+        chestCm ||
+        waistCm ||
+        thighCm ||
+        customValue ||
+        notes.trim() ||
+        photoFile
+    );
+    if (!hasAnyValue) {
+      showToast(
+        language === 'ar'
+          ? 'أدخل قياساً واحداً على الأقل أو ملاحظة أو صورة قبل الحفظ.'
+          : 'Enter at least one measurement, note, or photo before saving.',
+        'error'
+      );
+      return;
+    }
+
     setSavingMeasure(true);
+    const parsedCustomValue = customValue ? Number(customValue) : undefined;
     const payload = {
       id: generateSafeId('meas'),
       date,
@@ -75,8 +100,10 @@ export const ProgressView: React.FC = () => {
       chestCm: chestCm ? Number(chestCm) : undefined,
       waistCm: waistCm ? Number(waistCm) : undefined,
       thighCm: thighCm ? Number(thighCm) : undefined,
-      customLabel: customLabel.trim() || undefined,
-      customValue: customValue ? Number(customValue) : undefined,
+      customLabel:
+        customLabel.trim() ||
+        (parsedCustomValue !== undefined ? t.progress.customMetricValue : undefined),
+      customValue: parsedCustomValue,
       notes: notes.trim() || undefined,
     };
 
@@ -90,6 +117,9 @@ export const ProgressView: React.FC = () => {
       setCustomValue('');
       setNotes('');
       setPhotoFile(null);
+      if (photoInputRef.current) {
+        photoInputRef.current.value = '';
+      }
     };
 
     try {
@@ -315,16 +345,32 @@ export const ProgressView: React.FC = () => {
                 <span className="text-[11px] text-neutral-500">{t.common.optional}</span>
               </div>
               <p className="text-[11px] text-neutral-500">{t.progress.privatePhotoNote}</p>
-              <label className="min-h-[38px] px-3 rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 flex items-center justify-center gap-2 text-xs cursor-pointer hover:border-emerald-500">
-                <Upload className="w-3.5 h-3.5" />
-                <span className="truncate">{photoFile ? photoFile.name : t.progress.uploadPhoto}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
-                />
-              </label>
+              <div className="flex items-center gap-2">
+                <label className="flex-1 min-w-0 min-h-[38px] px-3 rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 flex items-center justify-center gap-2 text-xs cursor-pointer hover:border-emerald-500">
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{photoFile ? photoFile.name : t.progress.uploadPhoto}</span>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+                {photoFile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhotoFile(null);
+                      if (photoInputRef.current) photoInputRef.current.value = '';
+                    }}
+                    className="min-h-[38px] min-w-[38px] rounded-lg border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center justify-center cursor-pointer shrink-0"
+                    aria-label={t.common.cancel}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             <textarea
@@ -413,9 +459,9 @@ export const ProgressView: React.FC = () => {
                               {t.progress.thighCircumference}: <strong>{m.thighCm} {t.common.cm}</strong>
                             </span>
                           )}
-                          {m.customLabel && m.customValue !== undefined && (
+                          {(m.customLabel || m.customValue !== undefined) && m.customValue !== undefined && (
                             <span>
-                              {m.customLabel}: <strong>{m.customValue}</strong>
+                              {m.customLabel || t.progress.customMetricValue}: <strong>{m.customValue}</strong>
                             </span>
                           )}
                         </div>
@@ -438,22 +484,42 @@ export const ProgressView: React.FC = () => {
                           </div>
                         )}
                       </div>
-                      {firebaseUser && (
-                        <button
-                          onClick={async () => {
-                            try {
-                              await deleteBodyMeasurement(firebaseUser.uid, m);
-                              showToast(t.common.savedSuccess);
-                            } catch {
-                              showToast(t.common.errorGeneric, 'error');
-                            }
-                          }}
-                          className="p-1.5 rounded-lg text-neutral-400 hover:text-red-500 cursor-pointer shrink-0"
-                          aria-label={t.common.delete}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
+                      {firebaseUser &&
+                        (confirmDeleteMeasId === m.id ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await deleteBodyMeasurement(firebaseUser.uid, m);
+                                  setConfirmDeleteMeasId(null);
+                                  showToast(t.common.savedSuccess);
+                                } catch {
+                                  showToast(t.common.errorGeneric, 'error');
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              {t.common.confirm}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteMeasId(null)}
+                              className="px-2 py-1 rounded-lg border border-neutral-200 dark:border-neutral-800 text-[11px] cursor-pointer"
+                            >
+                              {t.common.cancel}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteMeasId(m.id)}
+                            className="p-1.5 rounded-lg text-neutral-400 hover:text-red-500 cursor-pointer shrink-0"
+                            aria-label={t.common.delete}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        ))}
                     </div>
                   ))}
                 </div>
@@ -579,22 +645,42 @@ export const ProgressView: React.FC = () => {
                         </div>
                         {m.notes && <p className="text-xs text-neutral-500">{m.notes}</p>}
                       </div>
-                      {firebaseUser && (
-                        <button
-                          onClick={async () => {
-                            try {
-                              await deleteManualMacroLog(firebaseUser.uid, m.dateKey);
-                              showToast(t.common.savedSuccess);
-                            } catch {
-                              showToast(t.common.errorGeneric, 'error');
-                            }
-                          }}
-                          className="p-1.5 rounded-lg text-neutral-400 hover:text-red-500 cursor-pointer shrink-0"
-                          aria-label={t.common.delete}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
+                      {firebaseUser &&
+                        (confirmDeleteMacroDate === m.dateKey ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await deleteManualMacroLog(firebaseUser.uid, m.dateKey);
+                                  setConfirmDeleteMacroDate(null);
+                                  showToast(t.common.savedSuccess);
+                                } catch {
+                                  showToast(t.common.errorGeneric, 'error');
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              {t.common.confirm}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteMacroDate(null)}
+                              className="px-2 py-1 rounded-lg border border-neutral-200 dark:border-neutral-800 text-[11px] cursor-pointer"
+                            >
+                              {t.common.cancel}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteMacroDate(m.dateKey)}
+                            className="p-1.5 rounded-lg text-neutral-400 hover:text-red-500 cursor-pointer shrink-0"
+                            aria-label={t.common.delete}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        ))}
                     </div>
                   ))}
                 </div>
