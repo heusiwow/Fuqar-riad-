@@ -7,8 +7,10 @@
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 254 },
         "role": { "type": "string", "enum": ["athlete", "coach", "gym_admin"] },
         "roleSelected": { "type": "boolean" },
+        "coachUsername": { "type": "string", "maxLength": 30 },
         "coachId": { "type": "string", "maxLength": 128 },
         "coachName": { "type": "string", "maxLength": 100 },
         "organizationId": { "type": "string", "maxLength": 128 },
@@ -28,6 +30,15 @@
         "activeProgramId": { "type": "string", "maxLength": 128 },
         "coachPermissions": { "type": "object" },
         "notificationSettings": { "type": "object" },
+        "lastActiveAtIso": { "type": "string", "maxLength": 40 },
+        "accountStatus": { "type": "string", "enum": ["active", "banned"] },
+        "banReason": { "type": "string", "maxLength": 400 },
+        "bannedAtIso": { "type": "string", "maxLength": 40 },
+        "coachSubscriptionStatus": { "type": "string", "enum": ["active", "expired", "suspended"] },
+        "coachSubscriptionEndsAt": { "type": "string", "maxLength": 40 },
+        "coachSubscriptionPlan": { "type": "string", "maxLength": 80 },
+        "coachSubscriptionNotes": { "type": "string", "maxLength": 400 },
+        "coachSubscriptionUpdatedAt": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -321,9 +332,16 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "coachId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "coachName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "coachUsername": { "type": "string", "maxLength": 30 },
         "athleteUid": { "type": "string", "maxLength": 128 },
         "athleteName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "athletePhone": { "type": "string", "maxLength": 30 },
+        "athleteEmail": { "type": "string", "maxLength": 254 },
+        "gymId": { "type": "string", "maxLength": 128 },
+        "gymName": { "type": "string", "maxLength": 120 },
+        "governorate": { "type": "string", "maxLength": 80 },
+        "requestedAtIso": { "type": "string", "maxLength": 40 },
+        "joinedAtIso": { "type": "string", "maxLength": 40 },
         "inviteCode": { "type": "string", "minLength": 4, "maxLength": 32 },
         "coachCode": { "type": "string", "maxLength": 32 },
         "groupId": { "type": "string", "maxLength": 128 },
@@ -440,6 +458,7 @@
         "coachCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "coachId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "coachName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "coachUsername": { "type": "string", "maxLength": 30 },
         "gymName": { "type": "string", "maxLength": 120 },
         "currency": { "type": "string", "minLength": 1, "maxLength": 16 },
         "subscriptionTiers": { "type": "array" },
@@ -506,6 +525,9 @@
         "category": { "type": "string", "enum": ["protein", "creatine", "amino_acids", "pre_workout", "vitamins", "weight_gainers", "accessories", "other"] },
         "brand": { "type": "string", "maxLength": 80 },
         "sizeLabel": { "type": "string", "maxLength": 60 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "servingSize": { "type": "string", "maxLength": 80 },
+        "nutritionSummary": { "type": "string", "maxLength": 240 },
         "price": { "type": "number" },
         "quantity": { "type": "integer" },
         "notes": { "type": "string", "maxLength": 300 },
@@ -527,6 +549,102 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["coachId", "items", "createdAt", "updatedAt"]
+    },
+    "SupportedGym": {
+      "title": "SupportedGym",
+      "description": "Developer-configured gym hall across all 18 Iraq governorates with assigned coach details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "governorateId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "governorateAr": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "governorateEn": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "district": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 240 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "coachId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "coachUsername": { "type": "string", "maxLength": 30 },
+        "coachSpecialty": { "type": "string", "maxLength": 160 },
+        "coachExperience": { "type": "string", "maxLength": 80 },
+        "coachBio": { "type": "string", "maxLength": 600 },
+        "workingHours": { "type": "string", "maxLength": 120 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "governorateId", "governorateAr", "governorateEn", "latitude", "longitude", "coachId", "coachName", "isActive", "createdAt", "updatedAt"]
+    },
+    "SupportedGymContact": {
+      "title": "SupportedGymContact",
+      "description": "Signed-in coach contact details for an active supported gym.",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachPhone": { "type": "string", "maxLength": 40 },
+        "coachEmail": { "type": "string", "maxLength": 254 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "coachId", "isActive", "createdAt", "updatedAt"]
+    },
+    "CoachUsernameDirectoryEntry": {
+      "title": "CoachUsernameDirectoryEntry",
+      "description": "Unique coach @username reservation and searchable coach profile without personal PII.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "coachId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "coachCode": { "type": "string", "maxLength": 32 },
+        "gymName": { "type": "string", "maxLength": 120 },
+        "governorateId": { "type": "string", "maxLength": 40 },
+        "governorateAr": { "type": "string", "maxLength": 60 },
+        "governorateEn": { "type": "string", "maxLength": 60 },
+        "coachSpecialty": { "type": "string", "maxLength": 160 },
+        "coachExperience": { "type": "string", "maxLength": 80 },
+        "coachBio": { "type": "string", "maxLength": 600 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "coachId", "coachName", "isActive", "createdAt", "updatedAt"]
+    },
+    "CoachJoinRequest": {
+      "title": "CoachJoinRequest",
+      "description": "Consent-based join request from trainee to gym coach (course and personal tracking only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "governorateId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "governorateAr": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "governorateEn": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "coachId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coachName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "coachUsername": { "type": "string", "maxLength": 30 },
+        "coachSpecialty": { "type": "string", "maxLength": 160 },
+        "coachExperience": { "type": "string", "maxLength": 80 },
+        "coachBio": { "type": "string", "maxLength": 600 },
+        "coachPhone": { "type": "string", "maxLength": 40 },
+        "coachEmail": { "type": "string", "maxLength": 254 },
+        "athleteUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "athleteName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "athleteEmail": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "note": { "type": "string", "maxLength": 400 },
+        "membershipScope": { "type": "string", "enum": ["course_and_personal_only"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "requestedAtIso": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "respondedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "gymName", "governorateId", "governorateAr", "governorateEn", "coachId", "coachName", "athleteUid", "athleteName", "athleteEmail", "membershipScope", "status", "requestedAtIso", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -625,6 +743,22 @@
     "/gymStores/{coachId}": {
       "schema": { "$ref": "#/entities/GymStore" },
       "description": "Dedicated per-gym supplement store visible only to the coach and QR-linked athletes."
+    },
+    "/supportedGyms/{gymId}": {
+      "schema": { "$ref": "#/entities/SupportedGym" },
+      "description": "Active supported gym halls across Iraq with coordinates and assigned coach profiles."
+    },
+    "/supportedGymContacts/{gymId}": {
+      "schema": { "$ref": "#/entities/SupportedGymContact" },
+      "description": "Coach phone/email contact details for signed-in users browsing supported gyms."
+    },
+    "/coachUsernames/{username}": {
+      "schema": { "$ref": "#/entities/CoachUsernameDirectoryEntry" },
+      "description": "Unique coach-only @username directory for searching coaches by username or display name."
+    },
+    "/coachJoinRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/CoachJoinRequest" },
+      "description": "Consent-based join requests sent by trainees to gym coaches."
     }
   }
 }

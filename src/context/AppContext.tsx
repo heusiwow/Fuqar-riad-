@@ -14,33 +14,45 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { auth, googleProvider } from '../lib/firebase';
 import {
   acceptCoachAssignment,
+  claimCoachUsername,
   createActiveSession,
   createReminder,
+  deactivateCoachUsername,
   deleteUserAccountData,
   ensureOrGetCoachCode,
   ensureUserProfile,
   generateSafeId,
+  isDeveloperAdminEmail,
+  isValidCoachUsernameFormat,
+  linkAthleteToAcceptedCoach,
   loadCachedProfile,
   loadLocalActiveSession,
+  normalizeCoachUsername,
   saveCachedProfile,
   saveLocalActiveSession,
   subscribeActiveSession,
   subscribeAthleteCoachLinks,
   subscribeAthleteGymSubscriptions,
+  subscribeAthleteJoinRequests,
   subscribeCoachAssignmentsForAthlete,
   subscribeCoachAssignmentsForCoach,
   subscribeCoachCode,
+  subscribeCoachDirectory,
   subscribeCoachGroups,
+  subscribeCoachJoinRequests,
   subscribeCoachMessages,
   subscribeCoachRoster,
   subscribeCoachTeamMembers,
   subscribeGymOrganizations,
   subscribeGymStore,
   subscribeGymSubscriptions,
+  subscribeSupportedGymContacts,
+  subscribeSupportedGyms,
   subscribeUserProfile,
   subscribeUserSubcollection,
   syncAssignmentAthleteUid,
   syncSubscriptionAthleteUid,
+  touchUserPresence,
   updateUserFavorites,
   updateUserProfileSettings,
 } from '../services/firestoreService';
@@ -56,16 +68,20 @@ import {
   BodyMeasurement,
   CoachAssignment,
   CoachGroup,
+  CoachJoinRequest,
   CoachingLink,
   CoachMessage,
   CoachPermissions,
   CoachProfileCode,
   CoachTeamMember,
+  CoachUsernameDirectoryEntry,
   Exercise,
   ExerciseNote,
   GymOrganization,
   GymStore,
   GymSubscriptionRecord,
+  SupportedGym,
+  SupportedGymContact,
   Language,
   LiveExerciseEntry,
   LiveSetEntry,
@@ -114,15 +130,31 @@ interface AppContextValue {
   userRole: UserRole;
   isCoach: boolean;
   isAdmin: boolean;
+  isBanned: boolean;
+  coachPlatformActive: boolean;
   coachPermissions: CoachPermissions;
   updateCoachPermissions: (perms: CoachPermissions) => Promise<void>;
   needsRoleOnboarding: boolean;
   completeRoleOnboarding: (
     role: 'athlete' | 'coach',
     displayName?: string,
-    coachPermissions?: CoachPermissions
+    coachPermissions?: CoachPermissions,
+    coachUsername?: string
   ) => Promise<void>;
-  switchRole: (role: 'athlete' | 'coach') => Promise<void>;
+  switchRole: (role: 'athlete' | 'coach', coachUsername?: string) => Promise<void>;
+  claimMyCoachUsername: (
+    username: string,
+    extras?: {
+      coachName?: string;
+      gymName?: string;
+      governorateId?: string;
+      governorateAr?: string;
+      governorateEn?: string;
+      coachSpecialty?: string;
+      coachExperience?: string;
+      coachBio?: string;
+    }
+  ) => Promise<string>;
   latestCoachCourseNotice: CoachCourseNotice | null;
   dismissCoachCourseNotice: () => void;
   language: Language;
@@ -147,9 +179,8 @@ interface AppContextValue {
   selectedChatAthleteUid: string | null;
   openCoachChat: (athleteUid: string) => void;
   clearSelectedChatAthlete: () => void;
-  requestedCoachTab: 'roster' | 'accounts' | 'team' | null;
+  requestedCoachTab: 'roster' | 'team' | null;
   clearRequestedCoachTab: () => void;
-  openCoachAccountsTab: () => void;
   pendingJoinCode: string | null;
   clearPendingJoinCode: () => void;
   activeOrg: GymOrganization | null;
@@ -177,6 +208,11 @@ interface AppContextValue {
   gymStore: GymStore | null;
   gymSubscriptions: GymSubscriptionRecord[];
   athleteGymSubscriptions: GymSubscriptionRecord[];
+  supportedGyms: SupportedGym[];
+  supportedGymContacts: SupportedGymContact[];
+  coachDirectory: CoachUsernameDirectoryEntry[];
+  athleteJoinRequests: CoachJoinRequest[];
+  coachJoinRequests: CoachJoinRequest[];
   toasts: ToastMessage[];
   showToast: (text: string, type?: 'success' | 'error' | 'info') => void;
   setLanguage: (lang: Language) => Promise<void>;
@@ -272,8 +308,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [previewExerciseId, setPreviewExerciseId] = useState<string | null>(null);
   const [selectedHistorySessionId, setSelectedHistorySessionId] = useState<string | null>(null);
   const [selectedChatAthleteUid, setSelectedChatAthleteUid] = useState<string | null>(null);
-  const [requestedCoachTab, setRequestedCoachTab] = useState<'roster' | 'accounts' | 'team' | null>(null);
+  const [requestedCoachTab, setRequestedCoachTab] = useState<'roster' | 'team' | null>(null);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => readInitialJoinCode());
+  const roleGuardRef = useRef<{ isCoach: boolean; isAdmin: boolean }>({ isCoach: false, isAdmin: false });
 
   type NavSnapshot = {
     section: AppSection;
@@ -341,18 +378,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const setActiveSection = useCallback(
     (section: AppSection) => {
+      let targetSection = section;
+      if (targetSection === 'admin' && !roleGuardRef.current.isAdmin) {
+        targetSection = roleGuardRef.current.isCoach ? 'coach' : 'dashboard';
+      } else if (targetSection === 'coach' && !roleGuardRef.current.isCoach) {
+        targetSection = 'dashboard';
+      }
+
       const top = navStackRef.current[navStackRef.current.length - 1];
-      if (top && top.section === section && top.exerciseId === null && top.historySessionId === null) {
+      if (top && top.section === targetSection && top.exerciseId === null && top.historySessionId === null) {
         if (typeof window !== 'undefined') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
         return;
       }
       commitNavigation({
-        section,
+        section: targetSection,
         exerciseId: null,
         historySessionId: null,
-        chatAthleteUid: section === 'messaging' ? top?.chatAthleteUid ?? null : null,
+        chatAthleteUid: targetSection === 'messaging' ? top?.chatAthleteUid ?? null : null,
       });
     },
     [commitNavigation]
@@ -381,12 +425,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [gymStore, setGymStore] = useState<GymStore | null>(null);
   const [gymSubscriptions, setGymSubscriptions] = useState<GymSubscriptionRecord[]>([]);
   const [athleteGymSubscriptions, setAthleteGymSubscriptions] = useState<GymSubscriptionRecord[]>([]);
+  const [supportedGyms, setSupportedGyms] = useState<SupportedGym[]>([]);
+  const [supportedGymContacts, setSupportedGymContacts] = useState<SupportedGymContact[]>([]);
+  const [coachDirectory, setCoachDirectory] = useState<CoachUsernameDirectoryEntry[]>([]);
+  const [athleteJoinRequests, setAthleteJoinRequests] = useState<CoachJoinRequest[]>([]);
+  const [coachJoinRequests, setCoachJoinRequests] = useState<CoachJoinRequest[]>([]);
   const [orgs, setOrgs] = useState<GymOrganization[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [latestCoachCourseNotice, setLatestCoachCourseNotice] = useState<CoachCourseNotice | null>(null);
 
   const initialRoleRoutedUidRef = useRef<string | null>(null);
   const autoActivatingAssignmentIdsRef = useRef<Set<string>>(new Set());
+  const autoLinkedReqIdsRef = useRef<Set<string>>(new Set());
 
   const language: Language = profile?.language ?? guestLang;
   const theme: ThemeMode = profile?.theme ?? guestTheme;
@@ -409,11 +459,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // authRefreshTick ensures consumers re-evaluate mutated fields like emailVerified / displayName after reload()
   }, [rawFirebaseUser, localDeviceMode, guestLang, authRefreshTick]);
 
-  const isAdmin =
-    firebaseUser?.email?.toLowerCase() === 'abdulhamidraghad093@gmail.com' ||
-    profile?.role === 'gym_admin';
-  const userRole: UserRole = profile?.role ?? (isAdmin ? 'gym_admin' : 'athlete');
+  const firebaseUserRef = useRef<User | null>(firebaseUser);
+  firebaseUserRef.current = firebaseUser;
+  const activeUid = firebaseUser?.uid ?? null;
+  const activeEmailVerified = Boolean(firebaseUser?.emailVerified);
+
+  const isAdmin = Boolean(
+    firebaseUser?.emailVerified && isDeveloperAdminEmail(firebaseUser.email)
+  );
+  const userRole: UserRole =
+    profile?.role === 'gym_admin' && !isAdmin
+      ? 'athlete'
+      : profile?.role ?? (isAdmin ? 'gym_admin' : 'athlete');
   const isCoach = userRole === 'coach' || isAdmin;
+  roleGuardRef.current = { isCoach, isAdmin };
+
+  const isBanned = Boolean(profile?.accountStatus === 'banned' && !isAdmin);
+  const todayLocalKey = getLocalDateKey();
+  const coachPlatformActive =
+    isAdmin ||
+    (!isBanned &&
+      profile?.coachSubscriptionStatus !== 'suspended' &&
+      profile?.coachSubscriptionStatus !== 'expired' &&
+      (!profile?.coachSubscriptionEndsAt || profile.coachSubscriptionEndsAt >= todayLocalKey));
+
   const homeSection: AppSection = isCoach ? 'coach' : 'dashboard';
   const coachPermissions = useMemo(
     () => resolveCoachPermissions(profile, isAdmin),
@@ -644,7 +713,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setGymStore(null);
         setGymSubscriptions([]);
         setAthleteGymSubscriptions([]);
+        setSupportedGymContacts([]);
+        setAthleteJoinRequests([]);
+        setCoachJoinRequests([]);
         setOrgs([]);
+        autoLinkedReqIdsRef.current.clear();
       }
     });
     return () => unsub();
@@ -652,7 +725,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Bootstrap profile and subscribe to user collections when verified
   useEffect(() => {
-    if (!firebaseUser || !firebaseUser.emailVerified) {
+    const activeUser = firebaseUserRef.current;
+    if (!activeUid || !activeEmailVerified || !activeUser) {
       setDataLoading(false);
       setRemindersLoaded(false);
       setWorkoutsLoaded(false);
@@ -660,16 +734,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     let cancelled = false;
-    setDataLoading(true);
-    setRemindersLoaded(false);
-    setWorkoutsLoaded(false);
-    const uid = firebaseUser.uid;
-
+    const uid = activeUid;
     const cachedProfile = loadCachedProfile(uid);
     if (cachedProfile) {
       setProfile(cachedProfile);
       setDataLoading(false);
+    } else {
+      setDataLoading(true);
     }
+    setRemindersLoaded(false);
+    setWorkoutsLoaded(false);
     const legacyIdMap: Record<string, string> = {
       'chest-supported-row-machine': 'galileo-seated-row-machine',
     };
@@ -698,8 +772,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     ensureUserProfile(
       uid,
-      firebaseUser.displayName || '',
-      firebaseUser.email || '',
+      activeUser.displayName || '',
+      activeUser.email || '',
       { language: guestLang, theme: guestTheme, unit: 'kg' }
     )
       .then((initialProfile) => {
@@ -869,7 +943,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cancelled = true;
       unsubs.forEach((u) => u());
     };
-  }, [firebaseUser, firebaseUser?.emailVerified, authRefreshTick]);
+  }, [activeUid, activeEmailVerified, authRefreshTick]);
 
   // Role-specific Coaching, Gym Organization & Messaging Subscriptions
   useEffect(() => {
@@ -886,7 +960,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.push(subscribeCoachAssignmentsForCoach(uid, setCoachAssignments));
       unsubs.push(subscribeCoachMessages(uid, 'coach', setCoachMessages));
       unsubs.push(subscribeCoachCode(uid, setCoachProfileCode));
-      unsubs.push(subscribeGymSubscriptions(uid, setGymSubscriptions));
+      unsubs.push(subscribeCoachJoinRequests(uid, setCoachJoinRequests));
+      unsubs.push(subscribeAthleteJoinRequests(uid, setAthleteJoinRequests));
       void ensureOrGetCoachCode(uid, profile.displayName, profile.language).then(setCoachProfileCode).catch(() => {});
     } else {
       setCoachGroups([]);
@@ -894,10 +969,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCoachTeamMembers([]);
       setCoachProfileCode(null);
       setGymSubscriptions([]);
+      setCoachJoinRequests([]);
       unsubs.push(subscribeAthleteCoachLinks(uid, setAthleteCoachLinks));
       unsubs.push(subscribeCoachAssignmentsForAthlete(uid, setCoachAssignments));
       unsubs.push(subscribeCoachMessages(uid, 'athlete', setCoachMessages));
       unsubs.push(subscribeAthleteGymSubscriptions(uid, setAthleteGymSubscriptions));
+      unsubs.push(subscribeAthleteJoinRequests(uid, setAthleteJoinRequests));
     }
 
     if (isAdmin) {
@@ -908,6 +985,113 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.forEach((u) => u());
     };
   }, [firebaseUser, firebaseUser?.emailVerified, authRefreshTick, profile?.uid, userRole, isAdmin]);
+
+  // Live user presence heartbeat so Developer Console can track currently active users without assignment
+  useEffect(() => {
+    if (!firebaseUser?.emailVerified || !firebaseUser.uid || isLocalDeviceMode) return;
+    const uid = firebaseUser.uid;
+    const email = firebaseUser.email;
+    let lastPingMs = 0;
+
+    const ping = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastPingMs < 60_000) return;
+      lastPingMs = now;
+      void touchUserPresence(uid, email);
+    };
+
+    ping(true);
+    const intervalId = window.setInterval(() => ping(true), 180_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        ping(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [firebaseUser?.uid, firebaseUser?.email, firebaseUser?.emailVerified, isLocalDeviceMode]);
+
+  // Enforce strict role separation on activeSection
+  useEffect(() => {
+    if (!authReady || dataLoading || !profile) return;
+    if (activeSection === 'admin' && !isAdmin) {
+      commitNavigation(
+        { section: homeSection, exerciseId: null, historySessionId: null, chatAthleteUid: null },
+        { replace: true, skipScroll: true }
+      );
+    } else if (activeSection === 'coach' && !isCoach) {
+      commitNavigation(
+        { section: 'dashboard', exerciseId: null, historySessionId: null, chatAthleteUid: null },
+        { replace: true, skipScroll: true }
+      );
+    }
+  }, [authReady, dataLoading, profile, activeSection, isAdmin, isCoach, homeSection, commitNavigation]);
+
+  // Public active supported gyms & coach username directory (works pre-login & during onboarding)
+  useEffect(() => {
+    const unsubGyms = subscribeSupportedGyms(isAdmin, setSupportedGyms);
+    const unsubCoaches = subscribeCoachDirectory(setCoachDirectory);
+    return () => {
+      unsubGyms();
+      unsubCoaches();
+    };
+  }, [isAdmin, authRefreshTick]);
+
+  // Verified signed-in gym contact details subscription
+  useEffect(() => {
+    if (!firebaseUser?.emailVerified) {
+      setSupportedGymContacts([]);
+      return;
+    }
+    const unsub = subscribeSupportedGymContacts(isAdmin, setSupportedGymContacts);
+    return () => unsub();
+  }, [firebaseUser?.emailVerified, isAdmin, authRefreshTick]);
+
+  // Auto-complete athlete coachId profile link when a Coach accepts a consent-based Join Request
+  useEffect(() => {
+    if (!firebaseUser?.emailVerified || !profile || isCoach) return;
+    const uid = firebaseUser.uid;
+    const acceptedReqs = athleteJoinRequests.filter((r) => r.status === 'accepted' && r.athleteUid === uid);
+    if (acceptedReqs.length === 0) return;
+
+    const candidate = acceptedReqs.find((req) => {
+      if (autoLinkedReqIdsRef.current.has(req.id)) return false;
+      const activeLink = athleteCoachLinks.find(
+        (l) => l.coachId === req.coachId && l.status === 'active'
+      );
+      if (!activeLink) return false;
+      return profile.coachId !== req.coachId;
+    });
+
+    if (!candidate) return;
+    autoLinkedReqIdsRef.current.add(candidate.id);
+    void linkAthleteToAcceptedCoach(uid, candidate.coachId, candidate.coachName)
+      .then(() => {
+        showToast(
+          language === 'ar'
+            ? `وافق الكابتن ${candidate.coachName} على انضمامك — تم ربط الكورس والمتابعة الشخصية في ${candidate.gymName}`
+            : `Coach ${candidate.coachName} accepted your request — linked for course & personal training at ${candidate.gymName}`,
+          'success'
+        );
+      })
+      .catch((err) => {
+        console.error('Auto-complete accepted join request failed:', err);
+        autoLinkedReqIdsRef.current.delete(candidate.id);
+      });
+  }, [
+    firebaseUser?.emailVerified,
+    firebaseUser?.uid,
+    profile,
+    isCoach,
+    athleteJoinRequests,
+    athleteCoachLinks,
+    language,
+    showToast,
+  ]);
 
   // Restore any unread coach course notice when user loads
   useEffect(() => {
@@ -1279,125 +1463,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast,
   ]);
 
-  // Automatic Coach Subscription Expiry Alert (summarizes expiring <= 5 days & expired players)
-  useEffect(() => {
-    if (
-      !firebaseUser?.emailVerified ||
-      !profile ||
-      !isCoach ||
-      !coachPermissions.manageFinance ||
-      !remindersLoaded
-    ) {
-      return;
-    }
-    if (gymSubscriptions.length === 0) return;
-
-    const todayKey = getLocalDateKey();
-    const evaluated = gymSubscriptions
-      .filter((s) => s.status !== 'cancelled')
-      .map((sub) => ({ sub, info: evaluateSubscriptionExpiry(sub, todayKey) }));
-
-    const expired = evaluated
-      .filter((x) => x.info.state === 'expired')
-      .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
-    const expiringSoon = evaluated
-      .filter((x) => x.info.state === 'expiring_soon')
-      .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
-
-    const totalAttention = expired.length + expiringSoon.length;
-    if (totalAttention === 0) return;
-
-    const remId = `coachsub-${todayKey}-${expiringSoon.length}-${expired.length}`
-      .replace(/[^a-zA-Z0-9_-]/g, '')
-      .slice(0, 120);
-    const guardKey = `form_coach_subalert_${firebaseUser.uid}_${remId}`;
-
-    let alreadyNotifiedSession = false;
-    try {
-      alreadyNotifiedSession = sessionStorage.getItem(guardKey) === '1';
-      if (!alreadyNotifiedSession) {
-        sessionStorage.setItem(guardKey, '1');
-      }
-    } catch {
-      // ignore storage failure
-    }
-
-    const previewItemsAr = [...expired, ...expiringSoon]
-      .slice(0, 3)
-      .map((x) => {
-        const statusTag =
-          x.info.state === 'expired'
-            ? 'منتهي'
-            : x.info.daysLeft === 0
-              ? 'اليوم'
-              : `${x.info.daysLeft}ي`;
-        return `${x.sub.memberName} (${statusTag})`;
-      })
-      .filter(Boolean)
-      .join('، ');
-    const previewItemsEn = [...expired, ...expiringSoon]
-      .slice(0, 3)
-      .map((x) => {
-        const statusTag =
-          x.info.state === 'expired'
-            ? 'expired'
-            : x.info.daysLeft === 0
-              ? 'today'
-              : `${x.info.daysLeft}d`;
-        return `${x.sub.memberName} (${statusTag})`;
-      })
-      .filter(Boolean)
-      .join(', ');
-
-    const titleAr = `تنبيه الاشتراكات (${totalAttention} عضو بحاجة لمتابعة)`;
-    const titleEn = `Subscription Alert (${totalAttention} member${totalAttention === 1 ? '' : 's'})`;
-    const messageAr = `منتهي: ${expired.length} · ينتهي قريباً (≤5 أيام): ${expiringSoon.length}${
-      previewItemsAr ? ` — ${previewItemsAr}` : ''
-    }`;
-    const messageEn = `Expired: ${expired.length} · Expiring soon (≤5d): ${expiringSoon.length}${
-      previewItemsEn ? ` — ${previewItemsEn}` : ''
-    }`;
-
-    const existsInReminders = reminders.some((r) => r.id === remId);
-    if (!existsInReminders) {
-      createReminder(firebaseUser.uid, {
-        id: remId,
-        type: 'subscription_alert',
-        titleEn: titleEn.slice(0, 120),
-        titleAr: titleAr.slice(0, 120),
-        messageEn: messageEn.slice(0, 300),
-        messageAr: messageAr.slice(0, 300),
-        read: false,
-      }).catch(() => {
-        // non-blocking
-      });
-    }
-
-    if (!alreadyNotifiedSession) {
-      showToast(language === 'ar' ? `${titleAr} — ${messageAr}` : `${titleEn} — ${messageEn}`, 'info');
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          new Notification(language === 'ar' ? titleAr : titleEn, {
-            body: language === 'ar' ? messageAr : messageEn,
-          });
-        } catch {
-          // ignore
-        }
-      }
-    }
-  }, [
-    firebaseUser?.uid,
-    firebaseUser?.emailVerified,
-    profile,
-    isCoach,
-    coachPermissions.manageFinance,
-    gymSubscriptions,
-    reminders,
-    remindersLoaded,
-    language,
-    showToast,
-  ]);
-
   // Auto-sync athleteUid onto Gym Subscriptions & pre-assigned Coach Courses when a linked roster member has claimed their account
   useEffect(() => {
     if (!firebaseUser?.emailVerified || !isCoach) return;
@@ -1553,16 +1618,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const clearRequestedCoachTab = useCallback(() => {
     setRequestedCoachTab(null);
   }, []);
-
-  const openCoachAccountsTab = useCallback(() => {
-    setRequestedCoachTab('accounts');
-    commitNavigation({
-      section: 'coach',
-      exerciseId: null,
-      historySessionId: null,
-      chatAthleteUid: null,
-    });
-  }, [commitNavigation]);
 
   const clearPendingJoinCode = useCallback(() => {
     setPendingJoinCode(null);
@@ -1825,17 +1880,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [firebaseUser]
   );
 
+  const claimMyCoachUsername = useCallback(
+    async (
+      username: string,
+      extras?: {
+        coachName?: string;
+        gymName?: string;
+        governorateId?: string;
+        governorateAr?: string;
+        governorateEn?: string;
+        coachSpecialty?: string;
+        coachExperience?: string;
+        coachBio?: string;
+      }
+    ): Promise<string> => {
+      if (!firebaseUser?.emailVerified) {
+        throw new Error('Not authenticated');
+      }
+      const uid = firebaseUser.uid;
+      const cleanCoachName =
+        (extras?.coachName ?? profile?.displayName ?? firebaseUser.displayName ?? '').trim() || 'Coach';
+      const claimed = await claimCoachUsername({
+        uid,
+        role: isAdmin ? 'gym_admin' : 'coach',
+        username,
+        coachName: cleanCoachName,
+        previousUsername: profile?.coachUsername,
+        coachCode: coachProfileCode?.coachCode,
+        gymName: extras?.gymName ?? coachProfileCode?.gymName,
+        governorateId: extras?.governorateId,
+        governorateAr: extras?.governorateAr,
+        governorateEn: extras?.governorateEn,
+        coachSpecialty: extras?.coachSpecialty,
+        coachExperience: extras?.coachExperience,
+        coachBio: extras?.coachBio,
+      });
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next: UserProfile = {
+          ...prev,
+          role: isAdmin ? 'gym_admin' : 'coach',
+          roleSelected: true,
+          coachUsername: claimed,
+          displayName: cleanCoachName,
+        };
+        saveCachedProfile(uid, next);
+        return next;
+      });
+      return claimed;
+    },
+    [firebaseUser, profile?.displayName, profile?.coachUsername, isAdmin, coachProfileCode]
+  );
+
   const completeRoleOnboarding = useCallback(
-    async (role: 'athlete' | 'coach', displayName?: string, nextPerms?: CoachPermissions) => {
+    async (
+      role: 'athlete' | 'coach',
+      displayName?: string,
+      nextPerms?: CoachPermissions,
+      coachUsername?: string
+    ) => {
       if (!firebaseUser?.emailVerified) return;
       const uid = firebaseUser.uid;
       const cleanName = (displayName ?? '').trim();
-      await updateUserProfileSettings(uid, {
-        role,
-        roleSelected: true,
-        ...(cleanName ? { displayName: cleanName } : {}),
-        ...(role === 'coach' && nextPerms ? { coachPermissions: nextPerms } : {}),
-      });
+
+      let claimedUsername: string | undefined;
+      if (role === 'coach') {
+        const cleanUname = normalizeCoachUsername(coachUsername || profile?.coachUsername || '');
+        if (!isValidCoachUsernameFormat(cleanUname)) {
+          throw new Error('INVALID_COACH_USERNAME');
+        }
+        claimedUsername = await claimCoachUsername({
+          uid,
+          role: 'coach',
+          username: cleanUname,
+          coachName: cleanName || profile?.displayName || firebaseUser.displayName || 'Coach',
+          previousUsername: profile?.coachUsername,
+          coachCode: coachProfileCode?.coachCode,
+          gymName: coachProfileCode?.gymName,
+          coachPermissions: nextPerms,
+        });
+      } else {
+        await updateUserProfileSettings(uid, {
+          role: 'athlete',
+          roleSelected: true,
+          coachUsername: '',
+          ...(cleanName ? { displayName: cleanName } : {}),
+        });
+      }
+
       safeSetLocal(`apex_role_selected_${uid}`, '1');
       initialRoleRoutedUidRef.current = uid;
       setProfile((prev) => {
@@ -1845,7 +1977,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           role,
           roleSelected: true,
           ...(cleanName ? { displayName: cleanName } : {}),
-          ...(role === 'coach' && nextPerms ? { coachPermissions: nextPerms } : {}),
+          ...(role === 'coach'
+            ? {
+                ...(claimedUsername ? { coachUsername: claimedUsername } : {}),
+                ...(nextPerms ? { coachPermissions: nextPerms } : {}),
+              }
+            : { coachUsername: '' }),
         };
         saveCachedProfile(uid, next);
         return next;
@@ -1860,18 +1997,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         { replace: true }
       );
     },
-    [firebaseUser, commitNavigation]
+    [firebaseUser, profile?.displayName, profile?.coachUsername, coachProfileCode, commitNavigation]
   );
 
   const switchRole = useCallback(
-    async (role: 'athlete' | 'coach') => {
+    async (role: 'athlete' | 'coach', coachUsername?: string) => {
       if (!firebaseUser?.emailVerified) return;
       const uid = firebaseUser.uid;
-      await updateUserProfileSettings(uid, { role, roleSelected: true });
+      let claimedUsername: string | undefined = profile?.coachUsername;
+
+      if (role === 'coach') {
+        const candidate = normalizeCoachUsername(coachUsername || profile?.coachUsername || '');
+        if (!isAdmin && !isValidCoachUsernameFormat(candidate)) {
+          throw new Error('INVALID_COACH_USERNAME');
+        }
+        if (candidate && (coachUsername || (!isAdmin && candidate) || isAdmin)) {
+          if (isValidCoachUsernameFormat(candidate)) {
+            claimedUsername = await claimCoachUsername({
+              uid,
+              role: isAdmin ? 'gym_admin' : 'coach',
+              username: candidate,
+              coachName: profile?.displayName || firebaseUser.displayName || 'Coach',
+              previousUsername: profile?.coachUsername,
+              coachCode: coachProfileCode?.coachCode,
+              gymName: coachProfileCode?.gymName,
+              coachPermissions: profile?.coachPermissions,
+            });
+          } else {
+            await updateUserProfileSettings(uid, { role: isAdmin ? 'gym_admin' : 'coach', roleSelected: true });
+          }
+        } else {
+          await updateUserProfileSettings(uid, { role: isAdmin ? 'gym_admin' : 'coach', roleSelected: true });
+        }
+      } else {
+        if (profile?.coachUsername && !isAdmin) {
+          await deactivateCoachUsername(uid, profile.coachUsername);
+        }
+        await updateUserProfileSettings(uid, {
+          role: 'athlete',
+          roleSelected: true,
+          ...(!isAdmin ? { coachUsername: '' } : {}),
+        });
+      }
+
       safeSetLocal(`apex_role_selected_${uid}`, '1');
+      initialRoleRoutedUidRef.current = uid;
       setProfile((prev) => {
         if (!prev) return prev;
-        const next: UserProfile = { ...prev, role, roleSelected: true };
+        const next: UserProfile = {
+          ...prev,
+          role: role === 'coach' ? (isAdmin ? 'gym_admin' : 'coach') : 'athlete',
+          roleSelected: true,
+          ...(role === 'coach'
+            ? claimedUsername
+              ? { coachUsername: claimedUsername }
+              : {}
+            : !isAdmin
+              ? { coachUsername: '' }
+              : {}),
+        };
         saveCachedProfile(uid, next);
         return next;
       });
@@ -1885,7 +2069,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         { replace: true }
       );
     },
-    [firebaseUser, commitNavigation]
+    [
+      firebaseUser,
+      profile?.displayName,
+      profile?.coachUsername,
+      profile?.coachPermissions,
+      isAdmin,
+      coachProfileCode,
+      commitNavigation,
+    ]
   );
 
   const dismissCoachCourseNotice = useCallback(() => {
@@ -1904,11 +2096,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     userRole,
     isCoach,
     isAdmin,
+    isBanned,
+    coachPlatformActive,
     coachPermissions,
     updateCoachPermissions,
     needsRoleOnboarding,
     completeRoleOnboarding,
     switchRole,
+    claimMyCoachUsername,
     latestCoachCourseNotice,
     dismissCoachCourseNotice,
     language,
@@ -1935,7 +2130,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     clearSelectedChatAthlete,
     requestedCoachTab,
     clearRequestedCoachTab,
-    openCoachAccountsTab,
     pendingJoinCode,
     clearPendingJoinCode,
     activeOrg,
@@ -1963,6 +2157,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     gymStore,
     gymSubscriptions,
     athleteGymSubscriptions,
+    supportedGyms,
+    supportedGymContacts,
+    coachDirectory,
+    athleteJoinRequests,
+    coachJoinRequests,
     toasts,
     showToast,
     setLanguage,

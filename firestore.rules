@@ -21,15 +21,19 @@ service cloud.firestore {
     }
 
     function isTokenAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'abdulhamidraghad093@gmail.com';
+      return isVerifiedUser() && request.auth.token.email == 'fuqarriad@gmail.com';
     }
 
     function isAdmin() {
-      return isTokenAdmin() || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      return isTokenAdmin();
     }
 
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCoachUsername(username) {
+      return username is string && username.size() >= 3 && username.size() <= 30 && username.matches('^[a-z0-9_]+$');
     }
 
     function incoming() {
@@ -52,6 +56,17 @@ service cloud.firestore {
       return isVerifiedUser()
         && exists(/databases/$(database)/documents/users/$(athleteUid))
         && get(/databases/$(database)/documents/users/$(athleteUid)).data.coachId == request.auth.uid;
+    }
+
+    function isNotBanned() {
+      return isAdmin() || (
+        isVerifiedUser()
+        && (
+          !userExists(request.auth.uid)
+          || !('accountStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus != 'banned'
+        )
+      );
     }
 
     function isValidCoachPermissions(perms) {
@@ -77,18 +92,22 @@ service cloud.firestore {
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'language', 'theme', 'unit', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'uid', 'displayName', 'role', 'roleSelected', 'coachId', 'coachName', 'organizationId', 'ageGroup',
+          'uid', 'displayName', 'email', 'role', 'roleSelected', 'coachUsername', 'coachId', 'coachName', 'organizationId', 'ageGroup',
           'language', 'theme', 'unit',
           'heightCm', 'weightKg', 'experienceLevel', 'trainingAgeMonths',
           'weeklyFrequency', 'trainingGoal', 'preferredSplit', 'personalNotes',
           'favoriteExerciseIds', 'activeProgramId', 'coachPermissions', 'notificationSettings',
+          'lastActiveAtIso', 'accountStatus', 'banReason', 'bannedAtIso',
+          'coachSubscriptionStatus', 'coachSubscriptionEndsAt', 'coachSubscriptionPlan', 'coachSubscriptionNotes', 'coachSubscriptionUpdatedAt',
           'createdAt', 'updatedAt'
         ])
         && data.uid == userId
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
         && (!('role' in data) || data.role in ['athlete', 'coach', 'gym_admin'])
         && (!('roleSelected' in data) || data.roleSelected is bool)
+        && (!('coachUsername' in data) || data.coachUsername == '' || (isValidCoachUsername(data.coachUsername) && ('role' in data) && data.role in ['coach', 'gym_admin']))
         && (!('coachId' in data) || (data.coachId is string && data.coachId.size() <= 128))
         && (!('coachName' in data) || (data.coachName is string && data.coachName.size() <= 100))
         && (!('organizationId' in data) || (data.organizationId is string && data.organizationId.size() <= 128))
@@ -115,6 +134,15 @@ service cloud.firestore {
             'teamAnnouncement', 'checkinReminder'
           ])
         ))
+        && (!('lastActiveAtIso' in data) || (data.lastActiveAtIso is string && data.lastActiveAtIso.size() <= 40))
+        && (!('accountStatus' in data) || data.accountStatus in ['active', 'banned'])
+        && (!('banReason' in data) || (data.banReason is string && data.banReason.size() <= 400))
+        && (!('bannedAtIso' in data) || (data.bannedAtIso is string && data.bannedAtIso.size() <= 40))
+        && (!('coachSubscriptionStatus' in data) || data.coachSubscriptionStatus in ['active', 'expired', 'suspended'])
+        && (!('coachSubscriptionEndsAt' in data) || (data.coachSubscriptionEndsAt is string && data.coachSubscriptionEndsAt.size() <= 40))
+        && (!('coachSubscriptionPlan' in data) || (data.coachSubscriptionPlan is string && data.coachSubscriptionPlan.size() <= 80))
+        && (!('coachSubscriptionNotes' in data) || (data.coachSubscriptionNotes is string && data.coachSubscriptionNotes.size() <= 400))
+        && (!('coachSubscriptionUpdatedAt' in data) || (data.coachSubscriptionUpdatedAt is string && data.coachSubscriptionUpdatedAt.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -411,7 +439,8 @@ service cloud.firestore {
     function isValidCoachingLink(data, linkId) {
       return data.keys().hasAll(['id', 'coachId', 'coachName', 'athleteName', 'inviteCode', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'id', 'coachId', 'coachName', 'athleteUid', 'athleteName', 'athletePhone', 'inviteCode', 'coachCode',
+          'id', 'coachId', 'coachName', 'coachUsername', 'athleteUid', 'athleteName', 'athletePhone', 'athleteEmail',
+          'gymId', 'gymName', 'governorate', 'requestedAtIso', 'joinedAtIso', 'inviteCode', 'coachCode',
           'groupId', 'status', 'goalSummary', 'experienceLevel', 'weeklyTarget',
           'privateNotes', 'assignedProgramName', 'assignedAssignmentId', 'lastSessionAt', 'completedSessionsCount',
           'recentAdherencePct', 'recentPrText', 'needsAttention', 'createdAt', 'updatedAt'
@@ -419,9 +448,16 @@ service cloud.firestore {
         && data.id == linkId && isValidId(data.id)
         && isValidId(data.coachId)
         && data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 100
+        && (!('coachUsername' in data) || data.coachUsername == '' || isValidCoachUsername(data.coachUsername))
         && (!('athleteUid' in data) || (data.athleteUid is string && data.athleteUid.size() <= 128))
         && data.athleteName is string && data.athleteName.size() >= 1 && data.athleteName.size() <= 100
         && (!('athletePhone' in data) || (data.athletePhone is string && data.athletePhone.size() <= 30))
+        && (!('athleteEmail' in data) || (data.athleteEmail is string && data.athleteEmail.size() <= 254))
+        && (!('gymId' in data) || (data.gymId is string && data.gymId.size() <= 128))
+        && (!('gymName' in data) || (data.gymName is string && data.gymName.size() <= 120))
+        && (!('governorate' in data) || (data.governorate is string && data.governorate.size() <= 80))
+        && (!('requestedAtIso' in data) || (data.requestedAtIso is string && data.requestedAtIso.size() <= 40))
+        && (!('joinedAtIso' in data) || (data.joinedAtIso is string && data.joinedAtIso.size() <= 40))
         && data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 32
         && (!('coachCode' in data) || (data.coachCode is string && data.coachCode.size() <= 32))
         && (!('groupId' in data) || (data.groupId is string && data.groupId.size() <= 128))
@@ -523,7 +559,7 @@ service cloud.firestore {
     function isValidCoachCode(data, coachCode) {
       return data.keys().hasAll(['coachCode', 'coachId', 'coachName', 'currency', 'subscriptionTiers', 'isActive', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'coachCode', 'coachId', 'coachName', 'gymName', 'currency',
+          'coachCode', 'coachId', 'coachName', 'coachUsername', 'gymName', 'currency',
           'subscriptionTiers', 'isActive', 'createdAt', 'updatedAt'
         ])
         && data.coachCode == coachCode
@@ -532,6 +568,7 @@ service cloud.firestore {
         && data.coachCode.size() <= 32
         && isValidId(data.coachId)
         && data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 100
+        && (!('coachUsername' in data) || data.coachUsername == '' || isValidCoachUsername(data.coachUsername))
         && (!('gymName' in data) || (data.gymName is string && data.gymName.size() <= 120))
         && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16
         && data.subscriptionTiers is list && data.subscriptionTiers.size() <= 20 && (data.subscriptionTiers.size() == 0 || data.subscriptionTiers[0] is map)
@@ -616,6 +653,113 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSupportedGym(data, gymId) {
+      return data.keys().hasAll([
+          'id', 'name', 'governorateId', 'governorateAr', 'governorateEn',
+          'latitude', 'longitude', 'coachId', 'coachName', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'governorateId', 'governorateAr', 'governorateEn',
+          'district', 'address', 'latitude', 'longitude',
+          'coachId', 'coachName', 'coachUsername', 'coachSpecialty', 'coachExperience', 'coachBio',
+          'workingHours', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.id == gymId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.governorateId is string && data.governorateId.size() >= 1 && data.governorateId.size() <= 40
+        && data.governorateAr is string && data.governorateAr.size() >= 1 && data.governorateAr.size() <= 60
+        && data.governorateEn is string && data.governorateEn.size() >= 1 && data.governorateEn.size() <= 60
+        && (!('district' in data) || (data.district is string && data.district.size() <= 100))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 240))
+        && data.latitude is number && data.latitude >= 28 && data.latitude <= 38.5
+        && data.longitude is number && data.longitude >= 38 && data.longitude <= 49.5
+        && isValidId(data.coachId)
+        && data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 100
+        && (!('coachUsername' in data) || data.coachUsername == '' || isValidCoachUsername(data.coachUsername))
+        && (!('coachSpecialty' in data) || (data.coachSpecialty is string && data.coachSpecialty.size() <= 160))
+        && (!('coachExperience' in data) || (data.coachExperience is string && data.coachExperience.size() <= 80))
+        && (!('coachBio' in data) || (data.coachBio is string && data.coachBio.size() <= 600))
+        && (!('workingHours' in data) || (data.workingHours is string && data.workingHours.size() <= 120))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportedGymContact(data, gymId) {
+      return data.keys().hasAll(['gymId', 'coachId', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['gymId', 'coachId', 'coachPhone', 'coachEmail', 'isActive', 'createdAt', 'updatedAt'])
+        && data.gymId == gymId && isValidId(data.gymId)
+        && isValidId(data.coachId)
+        && (!('coachPhone' in data) || (data.coachPhone is string && data.coachPhone.size() <= 40))
+        && (!('coachEmail' in data) || (data.coachEmail is string && data.coachEmail.size() <= 254))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoachUsernameDirectoryEntry(data, username) {
+      return data.keys().hasAll(['username', 'coachId', 'coachName', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'username', 'coachId', 'coachName', 'coachCode', 'gymName',
+          'governorateId', 'governorateAr', 'governorateEn',
+          'coachSpecialty', 'coachExperience', 'coachBio',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.username == username
+        && isValidCoachUsername(data.username)
+        && isValidId(data.coachId)
+        && data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 100
+        && (!('coachCode' in data) || (data.coachCode is string && data.coachCode.size() <= 32))
+        && (!('gymName' in data) || (data.gymName is string && data.gymName.size() <= 120))
+        && (!('governorateId' in data) || (data.governorateId is string && data.governorateId.size() <= 40))
+        && (!('governorateAr' in data) || (data.governorateAr is string && data.governorateAr.size() <= 60))
+        && (!('governorateEn' in data) || (data.governorateEn is string && data.governorateEn.size() <= 60))
+        && (!('coachSpecialty' in data) || (data.coachSpecialty is string && data.coachSpecialty.size() <= 160))
+        && (!('coachExperience' in data) || (data.coachExperience is string && data.coachExperience.size() <= 80))
+        && (!('coachBio' in data) || (data.coachBio is string && data.coachBio.size() <= 600))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoachJoinRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'gymId', 'gymName', 'governorateId', 'governorateAr', 'governorateEn',
+          'coachId', 'coachName', 'athleteUid', 'athleteName', 'athleteEmail',
+          'membershipScope', 'status', 'requestedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'gymId', 'gymName', 'governorateId', 'governorateAr', 'governorateEn',
+          'coachId', 'coachName', 'coachUsername', 'coachSpecialty', 'coachExperience', 'coachBio', 'coachPhone', 'coachEmail',
+          'athleteUid', 'athleteName', 'athleteEmail', 'note', 'membershipScope',
+          'status', 'requestedAtIso', 'respondedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.id == requestId && isValidId(data.id)
+        && isValidId(data.gymId)
+        && data.gymName is string && data.gymName.size() >= 1 && data.gymName.size() <= 120
+        && data.governorateId is string && data.governorateId.size() >= 1 && data.governorateId.size() <= 40
+        && data.governorateAr is string && data.governorateAr.size() >= 1 && data.governorateAr.size() <= 60
+        && data.governorateEn is string && data.governorateEn.size() >= 1 && data.governorateEn.size() <= 60
+        && isValidId(data.coachId)
+        && data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 100
+        && (!('coachUsername' in data) || data.coachUsername == '' || isValidCoachUsername(data.coachUsername))
+        && (!('coachSpecialty' in data) || (data.coachSpecialty is string && data.coachSpecialty.size() <= 160))
+        && (!('coachExperience' in data) || (data.coachExperience is string && data.coachExperience.size() <= 80))
+        && (!('coachBio' in data) || (data.coachBio is string && data.coachBio.size() <= 600))
+        && (!('coachPhone' in data) || (data.coachPhone is string && data.coachPhone.size() <= 40))
+        && (!('coachEmail' in data) || (data.coachEmail is string && data.coachEmail.size() <= 254))
+        && isValidId(data.athleteUid)
+        && data.athleteName is string && data.athleteName.size() >= 1 && data.athleteName.size() <= 100
+        && data.athleteEmail is string && data.athleteEmail.size() >= 3 && data.athleteEmail.size() <= 254
+        && (!('note' in data) || (data.note is string && data.note.size() <= 400))
+        && data.membershipScope == 'course_and_personal_only'
+        && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
+        && data.requestedAtIso is string && data.requestedAtIso.size() >= 1 && data.requestedAtIso.size() <= 40
+        && (!('respondedAtIso' in data) || (data.respondedAtIso is string && data.respondedAtIso.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Admins Collection
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && isOwner(adminUid);
@@ -625,11 +769,16 @@ service cloud.firestore {
     // Users Collection
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAuthorizedCoach(userId) || isAdmin());
-      allow list: if false;
+      allow list: if isAdmin();
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && (!('role' in incoming()) || incoming().role in ['athlete', 'coach'] || isAdmin())
+        && (isAdmin() || !incoming().keys().hasAny([
+          'accountStatus', 'banReason', 'bannedAtIso',
+          'coachSubscriptionStatus', 'coachSubscriptionEndsAt', 'coachSubscriptionPlan',
+          'coachSubscriptionNotes', 'coachSubscriptionUpdatedAt'
+        ]))
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
@@ -640,17 +789,25 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (!('role' in incoming()) || incoming().role in ['athlete', 'coach'] || isAdmin())
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'role', 'roleSelected', 'coachId', 'coachName', 'organizationId', 'ageGroup',
-            'language', 'theme', 'unit', 'heightCm', 'weightKg', 'experienceLevel',
-            'trainingAgeMonths', 'weeklyFrequency', 'trainingGoal', 'preferredSplit',
-            'personalNotes', 'coachPermissions', 'notificationSettings', 'updatedAt'
-          ]) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['favoriteExerciseIds', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['activeProgramId', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['coachId', 'coachName', 'updatedAt'])
+          isAdmin() ||
+          (
+            (!('role' in incoming()) || incoming().role == existing().role || (incoming().role in ['athlete', 'coach'] && (!('accountStatus' in existing()) || existing().accountStatus != 'banned')))
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'email', 'role', 'roleSelected', 'coachUsername', 'coachId', 'coachName', 'organizationId', 'ageGroup',
+                'language', 'theme', 'unit', 'heightCm', 'weightKg', 'experienceLevel',
+                'trainingAgeMonths', 'weeklyFrequency', 'trainingGoal', 'preferredSplit',
+                'personalNotes', 'coachPermissions', 'notificationSettings', 'lastActiveAtIso', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['favoriteExerciseIds', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['activeProgramId', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['coachId', 'coachName', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['lastActiveAtIso', 'email', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['lastActiveAtIso', 'updatedAt'])
+            )
+          )
         );
-      allow delete: if isValidId(userId) && isOwner(userId);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
 
       // Isolated PII Subcollection (strictly owner-only)
       match /private/{docId} {
@@ -931,13 +1088,13 @@ service cloud.firestore {
       allow get: if isValidId(groupId) && isVerifiedUser() && (existing().coachId == request.auth.uid || isAdmin());
       allow list: if isVerifiedUser() && resource.data.coachId == request.auth.uid;
       allow create: if isValidId(groupId)
-        && isVerifiedUser()
+        && isNotBanned()
         && incoming().coachId == request.auth.uid
         && isValidCoachGroup(incoming(), groupId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(groupId)
-        && isVerifiedUser()
+        && isNotBanned()
         && existing().coachId == request.auth.uid
         && isValidCoachGroup(incoming(), groupId)
         && incoming().id == existing().id
@@ -945,7 +1102,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'organizationId', 'updatedAt']);
-      allow delete: if isValidId(groupId) && isVerifiedUser() && existing().coachId == request.auth.uid;
+      allow delete: if isValidId(groupId) && isNotBanned() && existing().coachId == request.auth.uid;
     }
 
     // Coaching Links & Invitations (doc ID == inviteCode for secure O(1) claim lookup)
@@ -958,10 +1115,11 @@ service cloud.firestore {
       );
       allow list: if isVerifiedUser() && (
         resource.data.coachId == request.auth.uid ||
-        resource.data.athleteUid == request.auth.uid
+        resource.data.athleteUid == request.auth.uid ||
+        isAdmin()
       );
       allow create: if isValidId(linkId)
-        && isVerifiedUser()
+        && isNotBanned()
         && isValidCoachingLink(incoming(), linkId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -978,7 +1136,7 @@ service cloud.firestore {
           )
         );
       allow update: if isValidId(linkId)
-        && isVerifiedUser()
+        && isNotBanned()
         && isValidCoachingLink(incoming(), linkId)
         && incoming().id == existing().id
         && incoming().coachId == existing().coachId
@@ -989,7 +1147,8 @@ service cloud.firestore {
           (
             existing().coachId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'athleteName', 'athletePhone', 'groupId', 'status', 'goalSummary', 'experienceLevel',
+              'athleteName', 'athletePhone', 'athleteEmail', 'gymId', 'gymName', 'governorate', 'coachUsername',
+              'requestedAtIso', 'joinedAtIso', 'groupId', 'status', 'goalSummary', 'experienceLevel',
               'weeklyTarget', 'privateNotes', 'assignedProgramName', 'assignedAssignmentId', 'lastSessionAt',
               'completedSessionsCount', 'recentAdherencePct', 'recentPrText',
               'needsAttention', 'updatedAt'
@@ -1000,17 +1159,17 @@ service cloud.firestore {
             (!('athleteUid' in existing()) || existing().athleteUid == '') &&
             incoming().athleteUid == request.auth.uid &&
             incoming().status == 'active' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['athleteUid', 'athleteName', 'status', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['athleteUid', 'athleteName', 'athleteEmail', 'joinedAtIso', 'status', 'updatedAt'])
           ) ||
           (
             existing().athleteUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'athleteName', 'coachCode', 'status', 'lastSessionAt', 'completedSessionsCount',
+              'athleteName', 'athleteEmail', 'coachCode', 'status', 'lastSessionAt', 'completedSessionsCount',
               'recentPrText', 'assignedProgramName', 'updatedAt'
             ])
           )
         );
-      allow delete: if isValidId(linkId) && isVerifiedUser() && existing().coachId == request.auth.uid;
+      allow delete: if isValidId(linkId) && isVerifiedUser() && (existing().coachId == request.auth.uid || isAdmin());
     }
 
     // Coach Program Assignments
@@ -1030,7 +1189,7 @@ service cloud.firestore {
         resource.data.athleteUid == request.auth.uid
       );
       allow create: if isValidId(assignmentId)
-        && isVerifiedUser()
+        && isNotBanned()
         && incoming().coachId == request.auth.uid
         && isValidCoachAssignment(incoming(), assignmentId)
         && incoming().createdAt == request.time
@@ -1147,47 +1306,44 @@ service cloud.firestore {
     // Permanent Coach QR Join Codes & Saved Gym Subscription Tiers
     match /coachCodes/{coachCode} {
       allow get: if isValidId(coachCode) && isVerifiedUser();
-      allow list: if isVerifiedUser() && resource.data.coachId == request.auth.uid;
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.coachId == request.auth.uid);
       allow create: if isValidId(coachCode)
-        && isVerifiedUser()
+        && isNotBanned()
         && incoming().coachId == request.auth.uid
         && isValidCoachCode(incoming(), coachCode)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(coachCode)
-        && isVerifiedUser()
-        && existing().coachId == request.auth.uid
+        && (isAdmin() || (isNotBanned() && existing().coachId == request.auth.uid))
         && isValidCoachCode(incoming(), coachCode)
         && incoming().coachCode == existing().coachCode
         && incoming().coachId == existing().coachId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'coachName', 'gymName', 'currency', 'subscriptionTiers', 'isActive', 'updatedAt'
+          'coachName', 'coachUsername', 'gymName', 'currency', 'subscriptionTiers', 'isActive', 'updatedAt'
         ]);
-      allow delete: if isValidId(coachCode) && isVerifiedUser() && existing().coachId == request.auth.uid;
+      allow delete: if isValidId(coachCode) && (isAdmin() || (isVerifiedUser() && existing().coachId == request.auth.uid));
     }
 
-    // Gym Membership Subscriptions & Coach Accounting Ledger
+    // Gym Membership Subscriptions (Developer-exclusive manual renewal & accounting writes)
     match /gymSubscriptions/{subId} {
       allow get: if isValidId(subId) && isVerifiedUser() && (
         existing().coachId == request.auth.uid ||
         ('athleteUid' in existing() && existing().athleteUid is string && existing().athleteUid == request.auth.uid && existing().athleteUid != '') ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
+      allow list: if isAdmin() || (isVerifiedUser() && (
         resource.data.coachId == request.auth.uid ||
         resource.data.athleteUid == request.auth.uid
-      );
+      ));
       allow create: if isValidId(subId)
-        && isVerifiedUser()
-        && incoming().coachId == request.auth.uid
+        && isAdmin()
         && isValidGymSubscription(incoming(), subId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(subId)
-        && isVerifiedUser()
-        && existing().coachId == request.auth.uid
+        && isAdmin()
         && isValidGymSubscription(incoming(), subId)
         && incoming().id == existing().id
         && incoming().coachId == existing().coachId
@@ -1198,7 +1354,7 @@ service cloud.firestore {
           'tierId', 'tierName', 'tierPrice', 'amountPaid', 'currency',
           'paymentStatus', 'startDate', 'endDate', 'status', 'notes', 'updatedAt'
         ]);
-      allow delete: if isValidId(subId) && isVerifiedUser() && existing().coachId == request.auth.uid;
+      allow delete: if isValidId(subId) && isAdmin();
     }
 
     // Coach Internal Team & Staff Management (1 Supervisor + Coaches/Technicians)
@@ -1208,13 +1364,13 @@ service cloud.firestore {
       );
       allow list: if isVerifiedUser() && resource.data.coachId == request.auth.uid;
       allow create: if isValidId(memberId)
-        && isVerifiedUser()
+        && isNotBanned()
         && incoming().coachId == request.auth.uid
         && isValidCoachTeamMember(incoming(), memberId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(memberId)
-        && isVerifiedUser()
+        && isNotBanned()
         && existing().coachId == request.auth.uid
         && isValidCoachTeamMember(incoming(), memberId)
         && incoming().id == existing().id
@@ -1225,7 +1381,7 @@ service cloud.firestore {
           'displayName', 'teamRole', 'phone', 'specialty',
           'shiftLabel', 'status', 'permissions', 'notes', 'updatedAt'
         ]);
-      allow delete: if isValidId(memberId) && isVerifiedUser() && existing().coachId == request.auth.uid;
+      allow delete: if isValidId(memberId) && isNotBanned() && existing().coachId == request.auth.uid;
     }
 
     // Per-Gym Supplement Store (Coach-owned, readable only by the coach and QR-linked athletes)
@@ -1238,11 +1394,13 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isValidId(coachId)
         && isOwner(coachId)
+        && isNotBanned()
         && isValidGymStore(incoming(), coachId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(coachId)
         && isOwner(coachId)
+        && isNotBanned()
         && isValidGymStore(incoming(), coachId)
         && incoming().coachId == existing().coachId
         && incoming().createdAt == existing().createdAt
@@ -1250,7 +1408,149 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'gymName', 'coachName', 'currency', 'items', 'updatedAt'
         ]);
-      allow delete: if isValidId(coachId) && isOwner(coachId);
+      allow delete: if isValidId(coachId) && (isOwner(coachId) || isAdmin());
+    }
+
+    // Iraq Supported Gyms (Active gyms public without personal PII; mutations strictly Developer-only)
+    match /supportedGyms/{gymId} {
+      allow get: if isValidId(gymId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(gymId)
+        && isAdmin()
+        && isValidSupportedGym(incoming(), gymId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(gymId)
+        && isAdmin()
+        && isValidSupportedGym(incoming(), gymId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(gymId) && isAdmin();
+    }
+
+    // Supported Gym Coach Contacts (Visible only to verified signed-in users; mutations strictly Developer-only)
+    match /supportedGymContacts/{gymId} {
+      allow get: if isValidId(gymId) && isVerifiedUser() && (existing().isActive == true || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.isActive == true || isAdmin());
+      allow create: if isValidId(gymId)
+        && isAdmin()
+        && isValidSupportedGymContact(incoming(), gymId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(gymId)
+        && isAdmin()
+        && isValidSupportedGymContact(incoming(), gymId)
+        && incoming().gymId == existing().gymId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(gymId) && isAdmin();
+    }
+
+    // Unique Coach-Only @Username Directory (No personal email/phone PII; strictly coach roles)
+    match /coachUsernames/{username} {
+      allow get: if isValidCoachUsername(username) && (
+        resource == null ||
+        existing().isActive == true ||
+        (isSignedIn() && existing().coachId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidCoachUsername(username)
+        && isNotBanned()
+        && incoming().coachId == request.auth.uid
+        && isValidCoachUsernameDirectoryEntry(incoming(), username)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && userExistsAfter(request.auth.uid)
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['coach', 'gym_admin'];
+      allow update: if isValidCoachUsername(username)
+        && (isAdmin() || (isNotBanned() && existing().coachId == request.auth.uid))
+        && isValidCoachUsernameDirectoryEntry(incoming(), username)
+        && incoming().username == existing().username
+        && incoming().coachId == existing().coachId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'coachName', 'coachCode', 'gymName',
+            'governorateId', 'governorateAr', 'governorateEn',
+            'coachSpecialty', 'coachExperience', 'coachBio',
+            'isActive', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidCoachUsername(username) && isVerifiedUser() && (existing().coachId == request.auth.uid || isAdmin());
+    }
+
+    // Consent-Based Athlete-to-Coach Join Requests (Course & Personal System Only)
+    match /coachJoinRequests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedUser() && (
+        existing().athleteUid == request.auth.uid ||
+        existing().coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.athleteUid == request.auth.uid ||
+        resource.data.coachId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidCoachJoinRequest(incoming(), requestId)
+        && incoming().athleteUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().membershipScope == 'course_and_personal_only'
+        && (
+          (
+            exists(/databases/$(database)/documents/supportedGyms/$(incoming().gymId))
+            && get(/databases/$(database)/documents/supportedGyms/$(incoming().gymId)).data.isActive == true
+            && get(/databases/$(database)/documents/supportedGyms/$(incoming().gymId)).data.coachId == incoming().coachId
+          ) || (
+            ('coachUsername' in incoming())
+            && isValidCoachUsername(incoming().coachUsername)
+            && exists(/databases/$(database)/documents/coachUsernames/$(incoming().coachUsername))
+            && get(/databases/$(database)/documents/coachUsernames/$(incoming().coachUsername)).data.isActive == true
+            && get(/databases/$(database)/documents/coachUsernames/$(incoming().coachUsername)).data.coachId == incoming().coachId
+          )
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidCoachJoinRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().gymId == existing().gymId
+        && incoming().coachId == existing().coachId
+        && incoming().athleteUid == existing().athleteUid
+        && incoming().membershipScope == existing().membershipScope
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().coachId == request.auth.uid &&
+            isNotBanned() &&
+            existing().status == 'pending' &&
+            incoming().status in ['accepted', 'rejected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtIso', 'updatedAt'])
+          ) ||
+          (
+            existing().athleteUid == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().athleteUid == request.auth.uid &&
+            existing().status in ['rejected', 'cancelled'] &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'athleteName', 'athleteEmail', 'note', 'status', 'requestedAtIso', 'respondedAtIso', 'updatedAt'
+            ])
+          ) ||
+          isAdmin()
+        );
+      allow delete: if isValidId(requestId) && isVerifiedUser() && (existing().athleteUid == request.auth.uid || isAdmin());
     }
   }
 }

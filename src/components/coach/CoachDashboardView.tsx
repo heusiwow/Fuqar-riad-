@@ -4,16 +4,22 @@ import {
   AlertTriangle,
   Archive,
   ArrowRightLeft,
+  AtSign,
   Bell,
+  Building2,
+  Calendar,
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Copy,
-  CreditCard,
   Dumbbell,
   Edit3,
   FileDown,
   FolderPlus,
+  Lock,
+  Mail,
+  MapPin,
   Megaphone,
   MessageSquare,
   Package,
@@ -30,69 +36,85 @@ import {
   Trash2,
   UserPlus,
   Users,
-  Wallet,
   X,
+  XCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { DIFFICULTY_LABELS, tLabel } from '../../i18n/translations';
 import {
+  checkCoachUsernameAvailability,
   deleteCoachGroup,
   deleteCoachingLink,
   ensureOrGetCoachCode,
   fetchLinkedAthleteData,
   generateSafeId,
+  isValidCoachUsernameFormat,
+  normalizeCoachUsername,
+  respondToCoachJoinRequest,
   saveCoachGroup,
   sendAthleteCoachReminder,
   sendCoachMessage,
-  sendSubscriptionExpiryAlert,
   updateCoachCodeConfig,
   updateCoachingLink,
 } from '../../services/firestoreService';
-import { CoachAssignment, CoachingLink, DifficultyLevel, GymSubscriptionRecord } from '../../types/ironlog';
-import { describeWorkoutMuscles, evaluateSubscriptionExpiry, getLocalDateKey } from '../../utils/calculations';
+import {
+  CoachAssignment,
+  CoachingLink,
+  CoachJoinRequest,
+  DifficultyLevel,
+} from '../../types/ironlog';
+import { describeWorkoutMuscles } from '../../utils/calculations';
 import { formatAppError } from '../../utils/errorMessages';
 import { exportCoachQrPosterPdf } from '../../utils/pdfExport';
 import { NumericInput } from '../common/NumericInput';
 import { AthleteProgressModal } from './AthleteProgressModal';
 import { CoachTeamView } from './CoachTeamView';
 import { CustomCourseModal } from './CustomCourseModal';
-import { GymAccountsView } from './GymAccountsView';
 import { PlayerOnboardingMigrationModal } from './PlayerOnboardingMigrationModal';
 import { AthleteBundle, resolveAthleteTodayStatus } from './coachHelpers';
 
 type RosterStatusFilter = 'all' | 'active' | 'pending' | 'attention' | 'archived';
-type CoachConsoleTab = 'roster' | 'accounts' | 'team';
+type CoachConsoleTab = 'roster' | 'team';
 
 export const CoachDashboardView: React.FC = () => {
   const {
     firebaseUser,
+    isLocalDeviceMode,
     profile,
     isCoach,
+    isAdmin,
+    coachPlatformActive,
     coachPermissions,
+    claimMyCoachUsername,
     language,
     t,
     allExercises,
     coachGroups,
     coachRoster,
+    coachJoinRequests,
     coachTeamMembers,
     coachAssignments,
     coachMessages,
     coachProfileCode,
-    gymSubscriptions,
     requestedCoachTab,
     clearRequestedCoachTab,
     setActiveSection,
     registerBackHandler,
     openCoachChat,
+    signOutUser,
     showToast,
   } = useApp();
 
   const isAr = language === 'ar';
+  const [requiredUsernameDraft, setRequiredUsernameDraft] = useState(profile?.coachUsername || '');
+  const [requiredUsernameStatus, setRequiredUsernameStatus] = useState<
+    'idle' | 'invalid' | 'checking' | 'available' | 'taken'
+  >('idle');
+  const [claimingUsername, setClaimingUsername] = useState(false);
 
   const allowedTabs = useMemo<CoachConsoleTab[]>(() => {
     const tabs: CoachConsoleTab[] = [];
     if (coachPermissions.manageAthletes || coachPermissions.manageCourses) tabs.push('roster');
-    if (coachPermissions.manageFinance) tabs.push('accounts');
     if (coachPermissions.manageTeam) tabs.push('team');
     return tabs;
   }, [coachPermissions]);
@@ -111,6 +133,30 @@ export const CoachDashboardView: React.FC = () => {
       setCoachTab(allowedTabs[0]);
     }
   }, [allowedTabs, coachTab]);
+
+  useEffect(() => {
+    if (profile?.coachUsername || isLocalDeviceMode || isAdmin) return;
+    const clean = normalizeCoachUsername(requiredUsernameDraft);
+    if (!clean) {
+      setRequiredUsernameStatus('idle');
+      return;
+    }
+    if (!isValidCoachUsernameFormat(clean)) {
+      setRequiredUsernameStatus('invalid');
+      return;
+    }
+    let cancelled = false;
+    setRequiredUsernameStatus('checking');
+    const timer = window.setTimeout(() => {
+      void checkCoachUsernameAvailability(clean, firebaseUser?.uid).then((ok) => {
+        if (!cancelled) setRequiredUsernameStatus(ok ? 'available' : 'taken');
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [requiredUsernameDraft, profile?.coachUsername, isLocalDeviceMode, isAdmin, firebaseUser?.uid]);
 
   const [selectedGroupId, setSelectedGroupId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<RosterStatusFilter>('all');
@@ -155,6 +201,7 @@ export const CoachDashboardView: React.FC = () => {
   const [deletingCardId, setDeletingCardId] = useState<string | null>(null);
   const [confirmClearPending, setConfirmClearPending] = useState(false);
   const [clearingPending, setClearingPending] = useState(false);
+  const [respondingRequestId, setRespondingRequestId] = useState<string | null>(null);
 
   // Quick Edit Athlete Modal
   const [quickEditLink, setQuickEditLink] = useState<CoachingLink | null>(null);
@@ -168,9 +215,9 @@ export const CoachDashboardView: React.FC = () => {
   const [qeNeedsAttention, setQeNeedsAttention] = useState(false);
   const [savingQuickEdit, setSavingQuickEdit] = useState(false);
 
-  // Quick Reminder Modal (Today's Workout / Subscription / Custom)
+  // Quick Reminder Modal (Today's Workout / Custom)
   const [reminderTarget, setReminderTarget] = useState<CoachingLink | null>(null);
-  const [remMode, setRemMode] = useState<'workout' | 'subscription' | 'custom'>('workout');
+  const [remMode, setRemMode] = useState<'workout' | 'custom'>('workout');
   const [remCustomText, setRemCustomText] = useState('');
   const [sendingRem, setSendingRem] = useState(false);
 
@@ -289,25 +336,6 @@ export const CoachDashboardView: React.FC = () => {
     return map;
   }, [coachMessages, firebaseUser?.uid]);
 
-  const subscriptionByLinkOrUid = useMemo(() => {
-    const todayKey = getLocalDateKey();
-    const byLink = new Map<string, { sub: GymSubscriptionRecord; info: ReturnType<typeof evaluateSubscriptionExpiry> }>();
-    const byUid = new Map<string, { sub: GymSubscriptionRecord; info: ReturnType<typeof evaluateSubscriptionExpiry> }>();
-    for (const sub of gymSubscriptions) {
-      if (sub.status === 'cancelled') continue;
-      const entry = { sub, info: evaluateSubscriptionExpiry(sub, todayKey) };
-      if (sub.linkId) {
-        const prev = byLink.get(sub.linkId);
-        if (!prev || sub.endDate > prev.sub.endDate) byLink.set(sub.linkId, entry);
-      }
-      if (sub.athleteUid) {
-        const prev = byUid.get(sub.athleteUid);
-        if (!prev || sub.endDate > prev.sub.endDate) byUid.set(sub.athleteUid, entry);
-      }
-    }
-    return { byLink, byUid };
-  }, [gymSubscriptions]);
-
   const getJoinUrl = (code: string) => {
     if (typeof window === 'undefined') return `?join=${code}`;
     const origin = window.location.origin;
@@ -360,31 +388,6 @@ export const CoachDashboardView: React.FC = () => {
       cancelled = true;
     };
   }, [masterQrOpen, coachProfileCode]);
-
-  const subscriptionAlertDetails = useMemo(() => {
-    const todayKey = getLocalDateKey();
-    const evaluated = gymSubscriptions
-      .filter((s) => s.status !== 'cancelled')
-      .map((sub) => ({ sub, info: evaluateSubscriptionExpiry(sub, todayKey) }));
-    const expired = evaluated
-      .filter((x) => x.info.state === 'expired')
-      .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
-    const expiringSoon = evaluated
-      .filter((x) => x.info.state === 'expiring_soon')
-      .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
-    const total = expired.length + expiringSoon.length;
-    const sampleNames = [...expired, ...expiringSoon]
-      .slice(0, 3)
-      .map((x) => x.sub.memberName)
-      .filter(Boolean);
-    return {
-      total,
-      expiredCount: expired.length,
-      expiringSoonCount: expiringSoon.length,
-      sampleNames,
-    };
-  }, [gymSubscriptions]);
-  const subscriptionAlertCount = subscriptionAlertDetails.total;
 
   const teamStats = useMemo(() => {
     const nonArchived = coachRoster.filter((l) => l.status !== 'archived');
@@ -446,28 +449,88 @@ export const CoachDashboardView: React.FC = () => {
       if (selectedGroupId !== 'all' && l.groupId !== selectedGroupId) return false;
       if (q) {
         const hay =
-          `${l.athleteName} ${l.athletePhone || ''} ${l.inviteCode} ${l.goalSummary || ''} ${l.assignedProgramName || ''}`.toLowerCase();
+          `${l.athleteName} ${l.athleteEmail || ''} ${l.athletePhone || ''} ${l.gymName || ''} ${l.inviteCode} ${l.goalSummary || ''} ${l.assignedProgramName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [coachRoster, selectedGroupId, statusFilter, searchQuery, nowMs, fiveDaysMs]);
 
+  const pendingJoinRequests = useMemo(
+    () => coachJoinRequests.filter((r) => r.status === 'pending'),
+    [coachJoinRequests]
+  );
+
+  const handledJoinRequests = useMemo(
+    () =>
+      coachJoinRequests
+        .filter((r) => r.status === 'accepted' || r.status === 'rejected')
+        .slice(0, 6),
+    [coachJoinRequests]
+  );
+
+  const handleRespondJoinRequest = async (
+    req: CoachJoinRequest,
+    decision: 'accepted' | 'rejected'
+  ) => {
+    setRespondingRequestId(req.id);
+    try {
+      await respondToCoachJoinRequest(req, decision);
+      showToast(
+        decision === 'accepted'
+          ? isAr
+            ? `تم قبول انضمام ${req.athleteName} في الكورس والمتابعة الشخصية`
+            : `Accepted ${req.athleteName} for course & personal coaching`
+          : isAr
+            ? `تم رفض طلب ${req.athleteName}`
+            : `Declined join request from ${req.athleteName}`,
+        decision === 'accepted' ? 'success' : 'info'
+      );
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setRespondingRequestId(null);
+    }
+  };
+
   if (!isCoach) {
     return (
       <div className="py-16 text-center space-y-3 bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6">
         <p className="text-sm text-neutral-500">
           {language === 'ar'
-            ? 'لوحة المدرب متاحة لحسابات المدربين. يمكنك التبديل إلى حساب مدرب من الملف والإعدادات.'
-            : 'Coach Hub is for Coach accounts. You can switch workspace role in Profile & Settings.'}
+            ? 'هذه الواجهة مخصصة لحسابات المدربين فقط.'
+            : 'This workspace is strictly reserved for Coach accounts.'}
         </p>
         <button
           type="button"
-          onClick={() => setActiveSection('profile')}
+          onClick={() => setActiveSection('dashboard')}
           className="min-h-[44px] px-5 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
         >
-          {t.nav.profile}
+          {t.nav.dashboard}
         </button>
+      </div>
+    );
+  }
+
+  if (!isAdmin && !coachPlatformActive) {
+    return (
+      <div className="py-14 px-6 text-center space-y-4 bg-white dark:bg-[#17171A] border border-rose-500/35 rounded-3xl max-w-xl mx-auto">
+        <div className="w-12 h-12 rounded-2xl bg-rose-500/12 text-rose-500 flex items-center justify-center mx-auto">
+          <Lock className="w-6 h-6" />
+        </div>
+        <h2 className="text-lg font-bold text-rose-600 dark:text-rose-400">
+          {isAr ? 'اشتراك حساب المدرب منتهي أو موقوف' : 'Coach Subscription Expired or Suspended'}
+        </h2>
+        <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+          {isAr
+            ? 'تجديد اشتراك المدربين يتم يدوياً حصراً من قِبل المطور وإدارة المنصة. تواصل مع الإدارة لتجديد اشتراكك وتفعيل لوحة المدرب.'
+            : 'Coach subscriptions are renewed manually by platform administration only. Please contact management to renew and reactivate your Coach console.'}
+        </p>
+        {profile?.coachSubscriptionEndsAt && (
+          <p className="text-xs font-mono text-neutral-500">
+            {isAr ? 'تاريخ الانتهاء المسجل:' : 'Recorded end date:'} {profile.coachSubscriptionEndsAt}
+          </p>
+        )}
       </div>
     );
   }
@@ -793,26 +856,10 @@ export const CoachDashboardView: React.FC = () => {
     const bundle = athleteBundles[reminderTarget.athleteUid];
     const latestAsgn = latestAssignmentByAthlete.get(reminderTarget.athleteUid);
     const todayInfo = resolveAthleteTodayStatus(bundle, latestAsgn);
-    const subMatch =
-      subscriptionByLinkOrUid.byLink.get(reminderTarget.id) ||
-      subscriptionByLinkOrUid.byUid.get(reminderTarget.athleteUid);
 
     setSendingRem(true);
     try {
-      if (remMode === 'subscription' && subMatch) {
-        await sendSubscriptionExpiryAlert(firebaseUser.uid, coachDisplay, subMatch.sub);
-      } else if (remMode === 'subscription') {
-        await sendAthleteCoachReminder({
-          coachId: firebaseUser.uid,
-          coachName: coachDisplay,
-          athleteUid: reminderTarget.athleteUid,
-          type: 'subscription_alert',
-          titleAr: 'تنبيه بخصوص اشتراك القاعة',
-          titleEn: 'Gym Subscription Reminder',
-          messageAr: `الكابتن ${coachDisplay}: يُرجى مراجعة حالة اشتراكك في القاعة والتواصل للتجديد عند الحاجة.`,
-          messageEn: `Coach ${coachDisplay}: please check your gym subscription status and renew if needed.`,
-        });
-      } else if (remMode === 'workout') {
+      if (remMode === 'workout') {
         const wName = todayInfo.todayWorkout?.name || todayInfo.todaySchedule?.workoutName;
         const muscles = todayInfo.todayWorkout
           ? describeWorkoutMuscles(todayInfo.todayWorkout.exercises, allExercises)
@@ -902,21 +949,29 @@ export const CoachDashboardView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header & Top Action Bar */}
-      <div className="bg-gradient-to-br from-white via-[#FAF8F3] to-emerald-50/40 dark:from-[#17171A] dark:via-[#17171A] dark:to-[#1E1A13] border border-neutral-200/85 dark:border-[#CFAF6B]/20 rounded-3xl shadow-[0_2px_10px_rgba(0,0,0,0.03)] dark:shadow-none p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* Header & Top Action Bar (Distinct Coach Amber-Gold Identity) */}
+      <div className="bg-gradient-to-br from-[#FFFDF7] via-[#FAF6EA] to-amber-50/60 dark:from-[#1A1712] dark:via-[#171512] dark:to-[#1F1A11] border border-amber-500/30 dark:border-amber-500/25 rounded-3xl shadow-[0_2px_10px_rgba(0,0,0,0.03)] dark:shadow-none p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-neutral-500">
-            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-              {coachProfileCode?.gymName || (isAr ? 'مكتب الكابتن وإدارة القاعة' : 'Coach Command Center')}
+            <span className="font-bold text-amber-700 dark:text-amber-400">
+              {coachProfileCode?.gymName || (isAr ? 'واجهة المدرب المستقلة' : 'Coach Command Center')}
             </span>
             <span aria-hidden="true">·</span>
             <span>{permissionBadgeLabel}</span>
+            {!isAdmin && profile?.coachSubscriptionEndsAt && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-[11px] text-neutral-500">
+                  {isAr ? 'صلاحية الاشتراك حتى' : 'Active until'} {profile.coachSubscriptionEndsAt}
+                </span>
+              </>
+            )}
           </div>
           <h1 className="text-2xl font-bold tracking-tight">{t.apex.coachDashboardTitle}</h1>
           <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
             {isAr
-              ? 'إدارة متكاملة للمتدربين، الكورسات التدريبية، الفريق والمالية حسب الصلاحيات المفعّلة.'
-              : 'Dedicated command workspace for athletes, training programs, team & finance based on your permissions.'}
+              ? 'واجهة خاصة بالمدرب لإدارة المتدربين، قبول طلبات الانضمام، إرسال الكورسات وتنظيم الفريق.'
+              : 'Dedicated Coach workspace for athletes, join requests, custom courses & coaching staff.'}
           </p>
         </div>
 
@@ -986,7 +1041,7 @@ export const CoachDashboardView: React.FC = () => {
                     className="min-h-[40px] px-4.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <UserPlus className="w-4 h-4" />
-                    {isAr ? 'تسجيل لاعب' : 'Register Player'}
+                    {isAr ? 'دعوة متدرب' : 'Invite Trainee'}
                   </button>
                 </>
               )}
@@ -1012,7 +1067,7 @@ export const CoachDashboardView: React.FC = () => {
             onClick={() => setCoachTab('roster')}
             className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               coachTab === 'roster'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-amber-600 text-white'
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
             }`}
           >
@@ -1021,38 +1076,13 @@ export const CoachDashboardView: React.FC = () => {
             <span className="font-mono text-[11px] opacity-85 tabular-nums">({teamStats.total})</span>
           </button>
         )}
-        {coachPermissions.manageFinance && (
-          <button
-            type="button"
-            onClick={() => setCoachTab('accounts')}
-            className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-              coachTab === 'accounts'
-                ? 'bg-emerald-600 text-white'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            <Wallet className="w-4 h-4" />
-            <span>{isAr ? 'الحسابات والاشتراكات' : 'Gym Accounts & Subscriptions'}</span>
-            {subscriptionAlertCount > 0 && (
-              <span
-                className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold tabular-nums ${
-                  coachTab === 'accounts'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                }`}
-              >
-                {subscriptionAlertCount}
-              </span>
-            )}
-          </button>
-        )}
         {coachPermissions.manageTeam && (
           <button
             type="button"
             onClick={() => setCoachTab('team')}
             className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               coachTab === 'team'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-amber-600 text-white'
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
             }`}
           >
@@ -1065,62 +1095,311 @@ export const CoachDashboardView: React.FC = () => {
         )}
       </div>
 
-      {/* Cross-tab Subscription Expiry Alert Banner for Coach */}
-      {coachPermissions.manageFinance &&
-        coachTab !== 'accounts' &&
-        subscriptionAlertDetails.total > 0 && (
-          <section
-            role="alert"
-            className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      {!isLocalDeviceMode && !isAdmin && isCoach && !profile?.coachUsername ? (
+        <section className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5 space-y-3">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+              <AtSign className="w-4 h-4" />
+              {isAr ? 'اختر اسم مستخدم للكابتن (إجباري)' : 'Choose Your Coach @username (Required)'}
+            </h2>
+            <p className="text-xs text-neutral-600 dark:text-neutral-300">
+              {isAr
+                ? 'يلزم تحديد يوزر فريد حتى يتمكن المتدربون من إيجادك وإرسال طلبات الاشتراك.'
+                : 'Set a unique @username so athletes can find you and send join requests.'}
+            </p>
+          </div>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const clean = normalizeCoachUsername(requiredUsernameDraft);
+              if (!isValidCoachUsernameFormat(clean)) {
+                showToast(
+                  isAr ? 'استخدم 3-30 حرفاً (a-z, 0-9, _).' : 'Use 3-30 chars (a-z, 0-9, _).',
+                  'error'
+                );
+                return;
+              }
+              setClaimingUsername(true);
+              try {
+                await claimMyCoachUsername(clean, {
+                  gymName: coachProfileCode?.gymName,
+                });
+                showToast(t.common.savedSuccess);
+              } catch (err) {
+                const msg = (err as Error)?.message || '';
+                showToast(
+                  msg === 'USERNAME_TAKEN'
+                    ? isAr
+                      ? 'هذا اليوزر مستخدم مسبقاً.'
+                      : 'Username already taken.'
+                    : formatAppError(err, language, t.common.errorGeneric),
+                  'error'
+                );
+              } finally {
+                setClaimingUsername(false);
+              }
+            }}
+            className="flex flex-col sm:flex-row gap-2.5"
           >
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div className="space-y-0.5 min-w-0">
-                <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                  {isAr
-                    ? `تنبيه الاشتراكات: ${subscriptionAlertDetails.total} لاعب بحاجة للمتابعة`
-                    : `Subscription Alert: ${subscriptionAlertDetails.total} member${subscriptionAlertDetails.total === 1 ? '' : 's'} need attention`}
-                </p>
-                <p className="text-xs text-amber-800/90 dark:text-amber-200/80 leading-relaxed">
-                  {isAr
-                    ? `منتهي: ${subscriptionAlertDetails.expiredCount} · ينتهي قريباً (≤5 أيام): ${subscriptionAlertDetails.expiringSoonCount}${
-                        subscriptionAlertDetails.sampleNames.length > 0
-                          ? ` — (${subscriptionAlertDetails.sampleNames.join('، ')})`
-                          : ''
-                      }`
-                    : `Expired: ${subscriptionAlertDetails.expiredCount} · Expiring soon (≤5d): ${subscriptionAlertDetails.expiringSoonCount}${
-                        subscriptionAlertDetails.sampleNames.length > 0
-                          ? ` — (${subscriptionAlertDetails.sampleNames.join(', ')})`
-                          : ''
-                      }`}
-                </p>
-              </div>
+            <div className="relative flex-1">
+              <AtSign className="w-4 h-4 text-emerald-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+              <input
+                type="text"
+                required
+                dir="ltr"
+                value={requiredUsernameDraft}
+                onChange={(e) => setRequiredUsernameDraft(e.target.value)}
+                placeholder="coach_ali"
+                className="w-full min-h-[44px] ps-9 pe-3 rounded-xl bg-white dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm"
+              />
             </div>
             <button
-              type="button"
-              onClick={() => setCoachTab('accounts')}
-              className="min-h-[40px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+              type="submit"
+              disabled={claimingUsername || requiredUsernameStatus === 'taken' || requiredUsernameStatus === 'invalid'}
+              className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shrink-0"
             >
-              <Wallet className="w-3.5 h-3.5" />
-              {isAr ? 'مراجعة الاشتراكات' : 'Review Subscriptions'}
+              {claimingUsername ? t.common.loading : isAr ? 'تأكيد اليوزر' : 'Claim Username'}
             </button>
-          </section>
-        )}
-
-      {coachTab === 'accounts' && coachPermissions.manageFinance ? (
-        <div key="coach-tab-accounts">
-          <GymAccountsView
-            onOpenMigrationModal={(tab) => setMigrationModalTab(tab)}
-          />
-        </div>
+          </form>
+          {requiredUsernameStatus === 'available' && (
+            <p className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+              {isAr ? `متاح: @${normalizeCoachUsername(requiredUsernameDraft)}` : `Available: @${normalizeCoachUsername(requiredUsernameDraft)}`}
+            </p>
+          )}
+          {requiredUsernameStatus === 'taken' && (
+            <p className="text-[11px] text-rose-500">
+              {isAr ? 'محجوز لمدرب آخر.' : 'Already taken.'}
+            </p>
+          )}
+          {requiredUsernameStatus === 'invalid' && (
+            <p className="text-[11px] text-rose-500">
+              {isAr ? 'حروف إنجليزية صغيرة وأرقام و _ فقط (3-30).' : 'Lowercase letters, numbers, or _ (3-30).'}
+            </p>
+          )}
+        </section>
       ) : coachTab === 'team' && coachPermissions.manageTeam ? (
         <div key="coach-tab-team">
           <CoachTeamView />
         </div>
       ) : (
         <div key="coach-tab-roster" className="space-y-6">
+
+          {/* Concise Offline / Online Coach Network Card */}
+          {isLocalDeviceMode ? (
+            <section
+              role="alert"
+              className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">
+                {isAr
+                  ? 'أنت غير متصل بالإنترنت، سجل الدخول للاتصال'
+                  : 'You are offline. Sign in to connect.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => void signOutUser()}
+                className="min-h-[40px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shrink-0 cursor-pointer"
+              >
+                {isAr ? 'تسجيل الدخول' : 'Sign In'}
+              </button>
+            </section>
+          ) : (
+            <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/8 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    {isAr ? 'شبكة المدرب متصلة' : 'Coach Connected'}
+                  </span>
+                  {profile?.coachUsername && (
+                    <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#0F0F11] border border-emerald-500/35 font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      @{profile.coachUsername}
+                    </span>
+                  )}
+                  {coachProfileCode?.coachCode && (
+                    <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#0F0F11] border border-emerald-500/35 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      {coachProfileCode.coachCode}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-neutral-600 dark:text-neutral-300">
+                  {isAr
+                    ? 'يجدك اللاعبون بالاسم أو @اليوزر أو باركود القاعة.'
+                    : 'Athletes can find you by name, @username, or QR.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {coachProfileCode?.coachCode && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => copyCode(coachProfileCode.coachCode)}
+                      className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-emerald-500/35 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-emerald-500" />
+                      {isAr ? 'نسخ الكود' : 'Copy Code'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          navigator.clipboard?.writeText(getJoinUrl(coachProfileCode.coachCode));
+                          showToast(t.apex.shareInviteLink);
+                        } catch {
+                          showToast(t.common.errorGeneric, 'error');
+                        }
+                      }}
+                      className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-emerald-500/35 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-emerald-500" />
+                      {isAr ? 'نسخ الرابط' : 'Copy Link'}
+                    </button>
+                  </>
+                )}
+                {coachPermissions.manageQr && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenMasterQr()}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    {isAr ? 'الباركود' : 'QR'}
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Incoming Join Requests (Course & Personal Coaching Only) */}
+          {(pendingJoinRequests.length > 0 || handledJoinRequests.length > 0) && (
+            <section className="bg-white dark:bg-[#17171A] border border-emerald-500/30 dark:border-emerald-500/25 rounded-2xl p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-bold">
+                      {isAr ? 'طلبات الانضمام للكورس والمتابعة' : 'Join Requests (Course & Personal)'}
+                    </h2>
+                    {pendingJoinRequests.length > 0 && (
+                      <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 font-mono tabular-nums">
+                        · {pendingJoinRequests.length} {isAr ? 'بانتظار الموافقة' : 'pending'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    {isAr
+                      ? 'عند القبول يشترك المتدرب بالكورس والنظام الشخصي فقط.'
+                      : 'Accepted athletes subscribe to your course & personal plan only.'}
+                  </p>
+                </div>
+              </div>
+
+              {pendingJoinRequests.length > 0 && (
+                <div className="space-y-2.5">
+                  {pendingJoinRequests.map((req) => {
+                    const isBusy = respondingRequestId === req.id;
+                    return (
+                      <div
+                        key={req.id}
+                        className="p-4 rounded-xl bg-emerald-500/6 border border-emerald-500/30 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5"
+                      >
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <h3 className="text-sm font-bold">{req.athleteName}</h3>
+                            <span className="text-xs font-mono text-neutral-600 dark:text-neutral-300 inline-flex items-center gap-1" dir="ltr">
+                              <Mail className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              {req.athleteEmail}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
+                            <span className="inline-flex items-center gap-1 font-medium text-neutral-700 dark:text-neutral-300">
+                              <Building2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              {req.gymName}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 shrink-0" />
+                              {isAr ? req.governorateAr : req.governorateEn}
+                            </span>
+                            {req.requestedAtIso && (
+                              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                                {new Date(req.requestedAtIso).toLocaleString(
+                                  isAr ? 'ar-IQ' : 'en-US',
+                                  { dateStyle: 'medium', timeStyle: 'short' }
+                                )}
+                              </span>
+                            )}
+                          </div>
+                          {req.note && (
+                            <p className="text-xs text-neutral-700 dark:text-neutral-300 bg-white/80 dark:bg-[#0F0F11] rounded-lg px-3 py-1.5 border border-neutral-200/70 dark:border-white/[0.06]">
+                              {req.note}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRespondJoinRequest(req, 'accepted')}
+                            className="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Check className="w-4 h-4" />
+                            {isAr ? 'قبول الاشتراك' : 'Accept Request'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRespondJoinRequest(req, 'rejected')}
+                            className="min-h-[44px] px-4 rounded-xl border border-rose-500/35 bg-rose-500/8 hover:bg-rose-500/15 disabled:opacity-50 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <XCircle className="w-4 h-4" />
+                            {isAr ? 'رفض' : 'Decline'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {handledJoinRequests.length > 0 && (
+                <div className="pt-2 border-t border-neutral-200/80 dark:border-neutral-800 space-y-1.5">
+                  <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                    {isAr ? 'سجل الطلبات السابقة' : 'Recent Decisions'}
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {handledJoinRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold truncate">{req.athleteName}</p>
+                          <p className="text-[11px] text-neutral-500 truncate" dir="ltr">
+                            {req.athleteEmail}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-[11px] font-semibold shrink-0 ${
+                            req.status === 'accepted'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {req.status === 'accepted'
+                            ? isAr
+                              ? 'تم القبول'
+                              : 'Accepted'
+                            : isAr
+                              ? 'مرفوض'
+                              : 'Declined'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
           {/* 4-Column Live KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-4 space-y-1">
@@ -1380,7 +1659,7 @@ export const CoachDashboardView: React.FC = () => {
                   className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                 >
                   <UserPlus className="w-4 h-4" />
-                  {t.apex.addAthleteBtn}
+                  {isAr ? 'إنشاء دعوة لمتدرب' : 'Invite Trainee'}
                 </button>
               </>
             )}
@@ -1406,9 +1685,6 @@ export const CoachDashboardView: React.FC = () => {
             const todayMuscles = todayInfo.todayWorkout
               ? describeWorkoutMuscles(todayInfo.todayWorkout.exercises, allExercises)
               : null;
-            const subMatch =
-              subscriptionByLinkOrUid.byLink.get(link.id) ||
-              (link.athleteUid ? subscriptionByLinkOrUid.byUid.get(link.athleteUid) : undefined);
 
             return (
               <div
@@ -1458,6 +1734,31 @@ export const CoachDashboardView: React.FC = () => {
                           </>
                         )}
                       </div>
+                      {(link.athleteEmail || link.gymName || link.joinedAtIso) && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
+                          {link.athleteEmail && (
+                            <span className="inline-flex items-center gap-1 font-mono" dir="ltr">
+                              <Mail className="w-3 h-3 text-emerald-500 shrink-0" />
+                              {link.athleteEmail}
+                            </span>
+                          )}
+                          {link.gymName && (
+                            <span className="inline-flex items-center gap-1">
+                              <Building2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                              {link.gymName}
+                            </span>
+                          )}
+                          {link.joinedAtIso && (
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Calendar className="w-3 h-3 shrink-0" />
+                              {new Date(link.joinedAtIso).toLocaleString(
+                                isAr ? 'ar-IQ' : 'en-US',
+                                { dateStyle: 'medium', timeStyle: 'short' }
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {(link.needsAttention || overdue) && link.status === 'active' && (
                         <p className="text-xs font-semibold text-amber-500 inline-flex items-center gap-1 mt-1">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -1612,61 +1913,22 @@ export const CoachDashboardView: React.FC = () => {
                       )}
                     </div>
                   ) : (
-                    <div className="p-3 rounded-xl bg-amber-500/8 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-300">
-                      <span>
+                    <div className="p-3 rounded-xl bg-amber-500/8 border border-amber-500/25 space-y-1.5 text-xs text-amber-800 dark:text-amber-300">
+                      <p className="font-semibold">
                         {link.status === 'archived'
                           ? isAr
                             ? 'هذا الملف مؤرشف حالياً. يمكنك استعادته أو حذفه نهائياً.'
                             : 'This athlete link is archived. You can restore or permanently delete it.'
                           : isAr
-                            ? 'بانتظار قبول اللاعب للدعوة عبر الباركود أو رابط الربط المباشر.'
-                            : 'Pending athlete connection via QR barcode or direct invite link.'}
-                      </span>
-                      {link.assignedProgramName && (
-                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                          {link.assignedProgramName}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Linked Gym Subscription Live Status */}
-                  {subMatch && (
-                    <div
-                      className={`px-3 py-2 rounded-xl border text-[11px] flex flex-wrap items-center justify-between gap-2 ${
-                        subMatch.info.state === 'expired'
-                          ? 'bg-rose-500/8 border-rose-500/30 text-rose-700 dark:text-rose-300'
-                          : subMatch.info.state === 'expiring_soon'
-                            ? 'bg-amber-500/10 border-amber-500/35 text-amber-800 dark:text-amber-300'
-                            : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1.5 font-medium truncate">
-                        <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{subMatch.sub.tierName}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums font-semibold">
-                          {subMatch.info.state === 'expired'
-                            ? isAr
-                              ? `منتهي (${subMatch.sub.endDate})`
-                              : `Expired (${subMatch.sub.endDate})`
-                            : subMatch.info.daysLeft === 0
-                              ? isAr
-                                ? 'ينتهي اليوم'
-                                : 'Expires today'
-                              : isAr
-                                ? `متبقي ${subMatch.info.daysLeft} يوم`
-                                : `${subMatch.info.daysLeft}d left`}
-                        </span>
-                      </span>
-                      {coachPermissions.manageFinance && (
-                        <button
-                          type="button"
-                          onClick={() => setCoachTab('accounts')}
-                          className="font-semibold underline cursor-pointer shrink-0"
-                        >
-                          {isAr ? 'الاشتراكات' : 'Accounts'}
-                        </button>
+                            ? 'دعوة بانتظار قبول المتدرب من حسابه الفعلي'
+                            : 'Invite pending — waiting for the trainee to accept from their real account'}
+                      </p>
+                      {link.status !== 'archived' && (
+                        <p className="text-[11px] opacity-90">
+                          {isAr
+                            ? 'لا يمكن إرسال كورس أو متابعة التمارين قبل أن يفتح المتدرب التطبيق على جهازه ويدخل رمز الدعوة.'
+                            : 'Courses and workout tracking are unlocked only after the trainee connects using this invite code on their device.'}
+                        </p>
                       )}
                     </div>
                   )}
@@ -1709,40 +1971,54 @@ export const CoachDashboardView: React.FC = () => {
 
                 {/* Bottom Action Strip */}
                 <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-neutral-200 dark:border-neutral-800">
-                  {coachPermissions.manageCourses && (
-                    <button
-                      type="button"
-                      onClick={() => setCustomCourseTarget(link)}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
-                      {activeCourseTitle
-                        ? isAr
-                          ? 'تعديل / إرسال كورس'
-                          : 'Edit / Send Course'
-                        : t.apex.coachCustomCourseBtn}
-                    </button>
-                  )}
+                  {link.status === 'active' && Boolean(link.athleteUid) ? (
+                    <>
+                      {coachPermissions.manageCourses && (
+                        <button
+                          type="button"
+                          onClick={() => setCustomCourseTarget(link)}
+                          className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                          {activeCourseTitle
+                            ? isAr
+                              ? 'تعديل / إرسال كورس'
+                              : 'Edit / Send Course'
+                            : t.apex.coachCustomCourseBtn}
+                        </button>
+                      )}
 
-                  {!link.athleteUid && coachPermissions.manageQr && (
-                    <button
-                      type="button"
-                      onClick={() => setQrLink(link)}
-                      className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                      {t.apex.coachInviteQrLinkBtn}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => openInspector(link)}
+                        className="min-h-[40px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500" />
+                        {t.apex.coachFullProgressBtn}
+                      </button>
+                    </>
+                  ) : (
+                    coachPermissions.manageQr && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setQrLink(link)}
+                          className="min-h-[40px] px-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          {t.apex.coachInviteQrLinkBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleShareInviteMessage(link)}
+                          className="min-h-[40px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5 text-emerald-500" />
+                          {isAr ? 'مشاركة الدعوة' : 'Share Invite'}
+                        </button>
+                      </>
+                    )
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => openInspector(link)}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500" />
-                    {t.apex.coachFullProgressBtn}
-                  </button>
 
                   {link.athleteUid && (
                     <>
@@ -2361,25 +2637,6 @@ export const CoachDashboardView: React.FC = () => {
                     {isAr
                       ? 'يرسل للاعب اسم حصته اليوم والعضلات المقررة في جدوله.'
                       : 'Notifies athlete of today’s workout name and targeted muscle groups.'}
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setRemMode('subscription')}
-                  className={`p-3 rounded-xl border text-start text-xs space-y-0.5 cursor-pointer transition-colors ${
-                    remMode === 'subscription'
-                      ? 'bg-amber-500/12 border-amber-500 text-amber-900 dark:text-amber-200'
-                      : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800'
-                  }`}
-                >
-                  <p className="font-bold">
-                    {isAr ? 'تنبيه بخصوص اشتراك القاعة' : 'Gym Subscription Expiry Alert'}
-                  </p>
-                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                    {isAr
-                      ? 'يرسل تنبيهاً رسمياً بحالة الاشتراك وتاريخ الانتهاء.'
-                      : 'Sends subscription status and expiry reminder to athlete.'}
                   </p>
                 </button>
 

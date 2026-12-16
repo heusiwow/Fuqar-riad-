@@ -33,6 +33,7 @@ import { formatAppError } from '../../utils/errorMessages';
 import { PWAInstallButton } from '../common/PWAStatusControls';
 import { BrandLogo } from '../common/BrandLogo';
 import { LegalModal, LegalTab } from '../common/LegalModal';
+import { NearbyGymsDiscoveryCard } from '../gym/NearbyGymsDiscoveryCard';
 
 export const AuthScreen: React.FC = () => {
   const {
@@ -59,6 +60,7 @@ export const AuthScreen: React.FC = () => {
   const [infoMsg, setInfoMsg] = useState('');
   const [copiedDomain, setCopiedDomain] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
+  const authPanelRef = React.useRef<HTMLDivElement | null>(null);
 
   const firebaseProvidersUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/providers`;
   const firebaseDomainsUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
@@ -324,24 +326,42 @@ export const AuthScreen: React.FC = () => {
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Desktop Workspace Architecture Overview */}
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
+          {/* Mobile First: Location & Nearest Gym Discovery appears FIRST on screen */}
+          <div className="w-full max-w-md mx-auto lg:hidden">
+            <NearbyGymsDiscoveryCard
+              mode="preview"
+              compact
+              onRequestAuthAction={() => {
+                setMode('register');
+                authPanelRef.current?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
+          </div>
+
+          {/* Desktop Workspace Column: Geolocation & Nearest Gyms First, followed by concise overview */}
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="hidden lg:block lg:col-span-6 space-y-8"
+            className="hidden lg:block lg:col-span-6 space-y-6"
           >
-            <div className="space-y-3">
+            <NearbyGymsDiscoveryCard
+              mode="preview"
+              compact
+              onRequestAuthAction={() => {
+                setMode('register');
+                authPanelRef.current?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
+
+            <div className="space-y-2">
               <p className="text-xs font-mono uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
                 {t.brand}
               </p>
-              <h1 className="text-3xl xl:text-4xl font-bold tracking-tight leading-tight">
+              <h1 className="text-2xl xl:text-3xl font-bold tracking-tight leading-tight">
                 {t.auth.headline}
               </h1>
-              <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed max-w-lg">
-                {t.auth.subhead}
-              </p>
             </div>
 
             <div className="divide-y divide-neutral-200 dark:divide-neutral-800/90 border-y border-neutral-200 dark:border-neutral-800/90">
@@ -353,17 +373,12 @@ export const AuthScreen: React.FC = () => {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.35, delay: 0.1 + idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                    className="py-4 flex items-start gap-3.5"
+                    className="py-3 flex items-center gap-3"
                   >
-                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </div>
-                    <div className="space-y-0.5">
-                      <h2 className="text-sm font-semibold">{spec.title}</h2>
-                      <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                        {spec.desc}
-                      </p>
-                    </div>
+                    <h2 className="text-sm font-semibold">{spec.title}</h2>
                   </motion.div>
                 );
               })}
@@ -372,17 +387,15 @@ export const AuthScreen: React.FC = () => {
 
           {/* Auth Form Panel */}
           <motion.div
+            ref={authPanelRef}
             initial={{ opacity: 0, y: 18, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.42, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:col-span-6 flex justify-center lg:justify-end"
+            className="lg:col-span-6 flex flex-col items-center lg:items-end gap-6"
           >
-            <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/85 dark:border-[#CFAF6B]/20 rounded-3xl shadow-[0_4px_24px_rgba(0,0,0,0.04)] dark:shadow-none p-6 sm:p-8 space-y-6">
-              <div className="space-y-2 lg:hidden">
-                <h1 className="text-2xl font-bold tracking-tight">{t.auth.headline}</h1>
-                <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                  {t.auth.subhead}
-                </p>
+            <div className="w-full max-w-md bg-white dark:bg-[#17171A] border border-neutral-200/85 dark:border-[#CFAF6B]/20 rounded-3xl shadow-[0_4px_24px_rgba(0,0,0,0.04)] dark:shadow-none p-6 sm:p-8 space-y-5">
+              <div className="space-y-1 lg:hidden">
+                <h1 className="text-xl font-bold tracking-tight">{t.auth.headline}</h1>
               </div>
               <div className="hidden lg:block space-y-1">
                 <h2 className="text-xl font-bold tracking-tight">
@@ -392,49 +405,36 @@ export const AuthScreen: React.FC = () => {
                       ? t.auth.tabRegister
                       : t.auth.tabReset}
                 </h2>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {language === 'ar'
-                    ? 'بياناتك التدريبية محفوظة ومزامنة بشكل خاص لحسابك.'
-                    : 'Your training logs and programs sync privately to your account.'}
-                </p>
               </div>
 
               {!isOnline && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-700 dark:text-amber-300">
                   {language === 'ar'
-                    ? 'الاتصال بالإنترنت غير متاح حالياً. يتطلب تسجيل الدخول لأول مرة اتصالاً بالشبكة، وبعدها يعمل التطبيق كاملاً دون اتصال.'
-                    : 'Currently offline. Signing in for the first time requires internet; once signed in, the app works fully offline.'}
+                    ? 'أنت غير متصل بالإنترنت، سجل الدخول عند توفر الشبكة.'
+                    : 'You are offline. Sign in when connected.'}
                 </div>
               )}
 
-          {/* Instant On-Device Offline Access (No Account / No Internet Needed) */}
-          <div className="p-3.5 rounded-2xl bg-emerald-500/8 border border-emerald-500/30 space-y-2.5">
+          {/* Instant On-Device Offline Access */}
+          <div className="p-3 rounded-2xl bg-emerald-500/8 border border-emerald-500/30 space-y-1.5">
             <button
               type="button"
               onClick={() => enterLocalDeviceMode(displayName)}
-              className="w-full min-h-[48px] px-5 py-2.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+              className="w-full min-h-[46px] px-5 py-2.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
               <Smartphone className="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-700" />
               <span>
-                {language === 'ar'
-                  ? 'الدخول الفوري على الجهاز (دون حساب ودون اتصال)'
-                  : 'Start Now on This Device (Offline / No Account)'}
+                {language === 'ar' ? 'الدخول الفوري بدون إنترنت' : 'Continue Offline on Device'}
               </span>
             </button>
-            <p className="text-[11px] text-neutral-700 dark:text-neutral-300 leading-relaxed text-center">
+            <p className="text-[11px] text-neutral-600 dark:text-neutral-400 text-center">
               {language === 'ar'
-                ? 'يعمل فوراً دون تسجيل دخول أو إنترنت، مع حفظ التمارين والجداول والسجلات على هاتفك.'
-                : 'Works immediately offline with workouts, guides, and logs saved locally on your device.'}
+                ? 'بياناتك تُحفظ محلياً على جهازك.'
+                : 'Your logs save locally on this device.'}
             </p>
           </div>
 
-          {isNativeApp ? (
-            <div className="p-3 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
-              {language === 'ar'
-                ? 'داخل تطبيق أندرويد (APK)، سجّل الدخول بالبريد الإلكتروني أدناه للمزامنة السحابية بين المدرب والمتدرّب، أو اضغط زر الدخول الفوري أعلاه للاستخدام دون إنترنت.'
-                : 'Inside the Android APK, use Email & Password below for cloud coach-athlete sync, or tap the Start Now button above for instant offline training.'}
-            </div>
-          ) : (
+          {!isNativeApp && (
             <button
               type="button"
               onClick={handleGoogleSignIn}
@@ -454,7 +454,7 @@ export const AuthScreen: React.FC = () => {
           <div className="relative flex items-center justify-center">
             <span className="w-full border-t border-neutral-200 dark:border-neutral-800" />
             <span className="px-3 text-xs text-neutral-500 bg-white dark:bg-[#17171A] whitespace-nowrap">
-              {language === 'ar' ? 'أو سجّل بحساب للمزامنة السحابية' : t.auth.orEmail}
+              {language === 'ar' ? 'أو سجّل الدخول بالبريد' : t.auth.orEmail}
             </span>
             <span className="w-full border-t border-neutral-200 dark:border-neutral-800" />
           </div>

@@ -116,8 +116,10 @@ export interface CoachPermissions {
 export interface UserProfile {
   uid: string;
   displayName: string;
+  email?: string;
   role: UserRole;
   roleSelected?: boolean;
+  coachUsername?: string;
   coachId?: string;
   coachName?: string;
   organizationId?: string;
@@ -137,6 +139,15 @@ export interface UserProfile {
   activeProgramId?: string;
   coachPermissions?: CoachPermissions;
   notificationSettings: NotificationSettings;
+  lastActiveAtIso?: string;
+  accountStatus?: 'active' | 'banned';
+  banReason?: string;
+  bannedAtIso?: string;
+  coachSubscriptionStatus?: 'active' | 'expired' | 'suspended';
+  coachSubscriptionEndsAt?: string;
+  coachSubscriptionPlan?: string;
+  coachSubscriptionNotes?: string;
+  coachSubscriptionUpdatedAt?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -445,10 +456,16 @@ export interface CoachingLink {
   id: string;
   coachId: string;
   coachName: string;
-  athleteUid: string; // Empty string until athlete joins via inviteCode, or equals athleteUid when linked/managed
+  coachUsername?: string;
+  athleteUid: string; // Empty string until athlete joins via inviteCode or request acceptance
   athleteName: string;
   athletePhone?: string;
   athleteEmail?: string;
+  gymId?: string;
+  gymName?: string;
+  governorate?: string;
+  requestedAtIso?: string;
+  joinedAtIso?: string;
   inviteCode: string;
   coachCode?: string;
   groupId?: string;
@@ -544,6 +561,7 @@ export interface CoachProfileCode {
   coachCode: string;
   coachId: string;
   coachName: string;
+  coachUsername?: string;
   gymName?: string;
   currency: string;
   subscriptionTiers: CoachSubscriptionTier[];
@@ -617,6 +635,9 @@ export interface GymSupplementItem {
   category: SupplementCategory;
   brand?: string;
   sizeLabel?: string;
+  imageUrl?: string;
+  servingSize?: string;
+  nutritionSummary?: string;
   price?: number;
   quantity: number;
   notes?: string;
@@ -629,6 +650,84 @@ export interface GymStore {
   coachName?: string;
   currency?: string;
   items: GymSupplementItem[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SupportedGym {
+  id: string;
+  name: string;
+  governorateId: string;
+  governorateAr: string;
+  governorateEn: string;
+  district?: string;
+  address?: string;
+  latitude: number;
+  longitude: number;
+  coachId: string;
+  coachName: string;
+  coachUsername?: string;
+  coachSpecialty?: string;
+  coachExperience?: string;
+  coachBio?: string;
+  workingHours?: string;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SupportedGymContact {
+  gymId: string;
+  coachId: string;
+  coachPhone?: string;
+  coachEmail?: string;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CoachUsernameDirectoryEntry {
+  username: string;
+  coachId: string;
+  coachName: string;
+  coachCode?: string;
+  gymName?: string;
+  governorateId?: string;
+  governorateAr?: string;
+  governorateEn?: string;
+  coachSpecialty?: string;
+  coachExperience?: string;
+  coachBio?: string;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type CoachJoinRequestStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled';
+
+export interface CoachJoinRequest {
+  id: string;
+  gymId: string;
+  gymName: string;
+  governorateId: string;
+  governorateAr: string;
+  governorateEn: string;
+  coachId: string;
+  coachName: string;
+  coachUsername?: string;
+  coachSpecialty?: string;
+  coachExperience?: string;
+  coachBio?: string;
+  coachPhone?: string;
+  coachEmail?: string;
+  athleteUid: string;
+  athleteName: string;
+  athleteEmail: string;
+  note?: string;
+  membershipScope: 'course_and_personal_only';
+  status: CoachJoinRequestStatus;
+  requestedAtIso: string;
+  respondedAtIso?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

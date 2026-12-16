@@ -702,6 +702,202 @@ Rules:
     }
   });
 
+  // Live Supplement Barcode Lookup (Open Food Facts + UPCitemdb fallback, real product photos only)
+  app.get('/api/supplements/barcode/:code', async (req, res) => {
+    const rawCode = String(req.params.code || '').trim();
+    if (!/^[a-zA-Z0-9\-_]{3,64}$/.test(rawCode)) {
+      res.status(400).json({ error: 'Invalid barcode format' });
+      return;
+    }
+
+    const sanitizeImageUrl = (candidate: unknown): string => {
+      if (typeof candidate !== 'string') return '';
+      const trimmed = candidate.trim();
+      if (!trimmed || trimmed.length > 1000) return '';
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      return '';
+    };
+
+    const inferCategory = (
+      rawText: string
+    ): 'protein' | 'creatine' | 'amino_acids' | 'pre_workout' | 'vitamins' | 'weight_gainers' | 'accessories' | 'other' => {
+      const lower = rawText.toLowerCase();
+      if (/(mass gainer|weight gainer|serious mass|super mass|gainer)/i.test(lower)) return 'weight_gainers';
+      if (/(creatine|كرياتين|monohydrate)/i.test(lower)) return 'creatine';
+      if (/(pre-workout|preworkout|pre workout|c4|n\.o\.-xplode|beta-alanine|citrulline|طاقة قبل التمرين)/i.test(lower)) return 'pre_workout';
+      if (/(bcaa|eaa|amino|glutamine|arginine|أحماض|أمينو)/i.test(lower)) return 'amino_acids';
+      if (/(whey|casein|protein|isolate|hydrolysed|بروتين|واي)/i.test(lower)) return 'protein';
+      if (/(vitamin|omega|fish oil|zinc|magnesium|zma|multivitamin|d3|فيتامين|أوميغا)/i.test(lower)) return 'vitamins';
+      if (/(shaker|bottle|belt|strap|glove|wrapper|شيكر|حزام)/i.test(lower)) return 'accessories';
+      return 'other';
+    };
+
+    try {
+      let found = false;
+      let source = '';
+      let name = '';
+      let brand = '';
+      let sizeLabel = '';
+      let imageUrl = '';
+      let servingSize = '';
+      let nutritionSummary = '';
+      let notes = '';
+      let rawCategoryText = '';
+
+      // 1. Open Food Facts v2
+      try {
+        const offResp = await fetch(
+          `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(rawCode)}.json?fields=product_name,product_name_en,product_name_ar,brands,quantity,serving_size,categories_tags,categories,image_front_url,image_url,selected_images,nutriments,ingredients_text,generic_name`,
+          {
+            signal: AbortSignal.timeout(5500),
+            headers: {
+              'User-Agent': 'FORM-Fitness-App/1.0 (contact@formfitness.iq)',
+              Accept: 'application/json',
+            },
+          }
+        );
+        if (offResp.ok) {
+          const offData = (await offResp.json()) as {
+            status?: number;
+            product?: Record<string, unknown>;
+          };
+          const p = offData?.product;
+          if (offData?.status === 1 && p) {
+            const pName =
+              String(p.product_name_ar || p.product_name_en || p.product_name || '').trim();
+            if (pName) {
+              found = true;
+              source = 'openfoodfacts';
+              name = pName.slice(0, 120);
+              brand = String(p.brands || '').split(',')[0].trim().slice(0, 80);
+              sizeLabel = String(p.quantity || '').trim().slice(0, 60);
+              servingSize = String(p.serving_size || '').trim().slice(0, 80);
+              const sel = p.selected_images as
+                | { front?: { display?: Record<string, string> } }
+                | undefined;
+              imageUrl =
+                sanitizeImageUrl(p.image_front_url) ||
+                sanitizeImageUrl(p.image_url) ||
+                sanitizeImageUrl(sel?.front?.display?.en) ||
+                sanitizeImageUrl(sel?.front?.display?.ar);
+              rawCategoryText = `${pName} ${brand} ${String(p.categories || '')} ${
+                Array.isArray(p.categories_tags) ? p.categories_tags.join(' ') : ''
+              }`;
+
+              const nut = (p.nutriments || {}) as Record<string, unknown>;
+              const useServing =
+                nut['proteins_serving'] !== undefined || nut['energy-kcal_serving'] !== undefined;
+              const kcal = Number(useServing ? nut['energy-kcal_serving'] : nut['energy-kcal_100g']);
+              const prot = Number(useServing ? nut['proteins_serving'] : nut['proteins_100g']);
+              const carb = Number(useServing ? nut['carbohydrates_serving'] : nut['carbohydrates_100g']);
+              const fat = Number(useServing ? nut['fat_serving'] : nut['fat_100g']);
+              const parts: string[] = [];
+              if (Number.isFinite(prot) && prot > 0) parts.push(`بروتين ${Math.round(prot * 10) / 10}g`);
+              if (Number.isFinite(carb) && carb >= 0) parts.push(`كارب ${Math.round(carb * 10) / 10}g`);
+              if (Number.isFinite(fat) && fat >= 0) parts.push(`دهون ${Math.round(fat * 10) / 10}g`);
+              if (Number.isFinite(kcal) && kcal > 0) parts.push(`${Math.round(kcal)} سعرة`);
+              if (parts.length > 0) {
+                const basis = useServing ? (servingSize || 'الحصة') : '100g';
+                nutritionSummary = `${parts.join(' · ')} (${basis})`.slice(0, 240);
+              }
+              notes = String(p.generic_name || p.ingredients_text || '').trim().slice(0, 260);
+            }
+          }
+        }
+      } catch {
+        // Fallback to UPCitemdb
+      }
+
+      // 2. UPCitemdb public trial fallback
+      if (!found) {
+        try {
+          const upcResp = await fetch(
+            `https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(rawCode)}`,
+            {
+              signal: AbortSignal.timeout(4500),
+              headers: {
+                Accept: 'application/json',
+                'User-Agent': 'FORM-Fitness-App/1.0',
+              },
+            }
+          );
+          if (upcResp.ok) {
+            const upcData = (await upcResp.json()) as {
+              code?: string;
+              items?: Array<Record<string, unknown>>;
+            };
+            const item = Array.isArray(upcData?.items) ? upcData.items[0] : undefined;
+            if (item && String(item.title || '').trim()) {
+              found = true;
+              source = 'upcitemdb';
+              name = String(item.title || '').trim().slice(0, 120);
+              brand = String(item.brand || '').trim().slice(0, 80);
+              sizeLabel = String(item.size || item.weight || '').trim().slice(0, 60);
+              const imgs = Array.isArray(item.images) ? item.images : [];
+              for (const candidate of imgs) {
+                const valid = sanitizeImageUrl(candidate);
+                if (valid) {
+                  imageUrl = valid;
+                  break;
+                }
+              }
+              rawCategoryText = `${name} ${brand} ${String(item.category || '')} ${String(item.description || '')}`;
+              notes = String(item.description || '').trim().slice(0, 260);
+            }
+          }
+        } catch {
+          // Return not found cleanly
+        }
+      }
+
+      if (!found) {
+        res.json({ found: false, barcode: rawCode });
+        return;
+      }
+
+      let category = inferCategory(rawCategoryText || `${name} ${brand}`);
+
+      // Optional fast Arabic description polish using Gemini strictly from fetched fields (never modifies imageUrl)
+      const ai = getGeminiClient();
+      if (ai && notes.length > 0 && !/[\u0600-\u06FF]/.test(notes)) {
+        try {
+          const enrichPromise = ai.models.generateContent({
+            model: MODEL_FALLBACK,
+            contents: `Translate/summarize these supplement product facts into ONE concise Arabic sentence (max 160 chars) for gym athletes. Do NOT invent unstated claims.\nProduct: ${name}\nBrand: ${brand}\nNutrition: ${nutritionSummary}\nRaw info: ${notes}`,
+          });
+          const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2800));
+          const result = await Promise.race([enrichPromise, timeoutPromise]);
+          if (result && 'text' in result && result.text) {
+            const cleanAr = result.text.trim().replace(/\s+/g, ' ').slice(0, 220);
+            if (cleanAr) notes = cleanAr;
+          }
+        } catch {
+          // Keep original raw notes on AI timeout/error
+        }
+      }
+
+      res.json({
+        found: true,
+        barcode: rawCode,
+        source,
+        product: {
+          name,
+          brand,
+          category,
+          sizeLabel,
+          imageUrl,
+          servingSize,
+          nutritionSummary,
+          notes,
+        },
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'Barcode lookup failed',
+      });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import {
   AlertTriangle,
+  AtSign,
   BellPlus,
+  Check,
   Copy,
+  Dumbbell,
   Globe,
   KeyRound,
   Link2,
@@ -22,9 +25,12 @@ import { useApp } from '../../context/AppContext';
 import { DIFFICULTY_LABELS, GOAL_LABELS, SPLIT_LABELS, tLabel } from '../../i18n/translations';
 import { auth } from '../../lib/firebase';
 import {
+  checkCoachUsernameAvailability,
   claimCoachInviteCode,
   createReminder,
   generateSafeId,
+  isValidCoachUsernameFormat,
+  normalizeCoachUsername,
   unlinkCoachAccount,
   updateUserProfileSettings,
 } from '../../services/firestoreService';
@@ -64,9 +70,11 @@ export const ProfileSettingsView: React.FC = () => {
     userRole,
     isCoach,
     isAdmin,
+    coachPlatformActive,
     coachPermissions,
     updateCoachPermissions,
     switchRole,
+    claimMyCoachUsername,
     athleteCoachLink,
     pendingJoinCode,
     clearPendingJoinCode,
@@ -85,6 +93,15 @@ export const ProfileSettingsView: React.FC = () => {
   } = useApp();
 
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
+  const [coachUsernameDraft, setCoachUsernameDraft] = useState(profile?.coachUsername || '');
+  const [savingCoachUsername, setSavingCoachUsername] = useState(false);
+  const [editingCoachUsername, setEditingCoachUsername] = useState(false);
+  const [roleSwitchTarget, setRoleSwitchTarget] = useState<'athlete' | 'coach' | null>(null);
+  const [switchCoachUsername, setSwitchCoachUsername] = useState(profile?.coachUsername || '');
+  const [switchUsernameStatus, setSwitchUsernameStatus] = useState<
+    'idle' | 'invalid' | 'checking' | 'available' | 'taken'
+  >(profile?.coachUsername ? 'available' : 'idle');
+  const [switchingRole, setSwitchingRole] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
@@ -131,6 +148,108 @@ export const ProfileSettingsView: React.FC = () => {
       setInviteCode(pendingJoinCode);
     }
   }, [pendingJoinCode]);
+
+  useEffect(() => {
+    if (roleSwitchTarget !== 'coach') return;
+    const clean = normalizeCoachUsername(switchCoachUsername);
+    if (!clean) {
+      setSwitchUsernameStatus('idle');
+      return;
+    }
+    if (!isValidCoachUsernameFormat(clean)) {
+      setSwitchUsernameStatus('invalid');
+      return;
+    }
+    let cancelled = false;
+    setSwitchUsernameStatus('checking');
+    const timer = window.setTimeout(() => {
+      void checkCoachUsernameAvailability(clean, firebaseUser?.uid).then((ok) => {
+        if (!cancelled) {
+          setSwitchUsernameStatus(ok ? 'available' : 'taken');
+        }
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [switchCoachUsername, roleSwitchTarget, firebaseUser?.uid]);
+
+  const cleanSwitchCoachUsername = normalizeCoachUsername(switchCoachUsername);
+  const canConfirmSwitchToCoach =
+    isValidCoachUsernameFormat(cleanSwitchCoachUsername) && switchUsernameStatus === 'available';
+
+  const handleSwitchToAthlete = async () => {
+    if (switchingRole || userRole === 'athlete' || isAdmin) return;
+    setRoleSwitchTarget(null);
+    setSwitchingRole(true);
+    try {
+      await switchRole('athlete');
+      showToast(
+        language === 'ar'
+          ? 'تم التبديل إلى واجهة المتدرّب بنجاح.'
+          : 'Switched to Trainee workspace.',
+        'success'
+      );
+    } catch (err) {
+      showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
+
+  const handleConfirmSwitchToCoach = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (switchingRole || isAdmin) return;
+    const clean = normalizeCoachUsername(switchCoachUsername);
+    if (!isValidCoachUsernameFormat(clean)) {
+      showToast(
+        language === 'ar'
+          ? 'اختر اسم مستخدم صحيح للكابتن (حروف إنجليزية صغيرة وأرقام و _ من 3 إلى 30 حرفاً).'
+          : 'Enter a valid coach @username (3-30 lowercase letters, numbers, or _).',
+        'error'
+      );
+      return;
+    }
+    setSwitchingRole(true);
+    try {
+      const available = await checkCoachUsernameAvailability(clean, firebaseUser?.uid);
+      if (!available) {
+        setSwitchUsernameStatus('taken');
+        showToast(
+          language === 'ar' ? 'اسم المستخدم هذا محجوز لمدرب آخر.' : 'Username is already taken.',
+          'error'
+        );
+        return;
+      }
+      await switchRole('coach', clean);
+      setRoleSwitchTarget(null);
+      showToast(
+        language === 'ar'
+          ? 'تم التبديل إلى بوابة الكابتن بنجاح.'
+          : 'Switched to Coach Portal.',
+        'success'
+      );
+    } catch (err) {
+      const msg = (err as Error)?.message || '';
+      if (msg === 'USERNAME_TAKEN') {
+        setSwitchUsernameStatus('taken');
+        showToast(
+          language === 'ar' ? 'اسم المستخدم هذا محجوز لمدرب آخر.' : 'Username is already taken.',
+          'error'
+        );
+      } else if (msg === 'INVALID_COACH_USERNAME') {
+        showToast(
+          language === 'ar' ? 'صيغة اسم المستخدم غير صالحة.' : 'Invalid username format.',
+          'error'
+        );
+      } else {
+        showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
+      }
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
 
   useEffect(() => {
     if (!deleteModalOpen) return;
@@ -469,63 +588,336 @@ export const ProfileSettingsView: React.FC = () => {
           </div>
         </div>
 
-        {/* Workspace Role Switcher */}
-        <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-emerald-500" />
-              {t.apex.roleLabel}
-            </p>
-            <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-              {isAdmin
-                ? language === 'ar'
-                  ? 'حسابك يملك صلاحيات مدير النادي والمدرب والرياضي.'
-                  : 'Your account includes Gym Admin, Coach, and Athlete capabilities.'
-                : language === 'ar'
-                  ? 'بدّل بين واجهة الرياضي ولوحة تحكم المدرب لإدارة المتدربين.'
-                  : 'Switch between your personal Athlete workspace and Coach Control Center.'}
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] shrink-0 min-w-[220px]">
-            <button
-              type="button"
-              onClick={() => switchRole('athlete')}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
-                userRole === 'athlete'
-                  ? 'bg-white dark:bg-[#202024] shadow-sm text-emerald-600 dark:text-emerald-400'
-                  : 'text-neutral-500'
-              }`}
-            >
-              {t.apex.roleAthlete}
-            </button>
-            <button
-              type="button"
-              onClick={() => switchRole('coach')}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
-                userRole === 'coach' || userRole === 'gym_admin'
-                  ? 'bg-white dark:bg-[#202024] shadow-sm text-emerald-600 dark:text-emerald-400'
-                  : 'text-neutral-500'
-              }`}
-            >
-              {isAdmin && userRole === 'gym_admin' ? t.apex.roleAdmin : t.apex.roleCoach}
-            </button>
-          </div>
-        </div>
+        {/* Account Mode Switcher (Trainee / Coach) */}
+        {!isAdmin && (
+          <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold">
+                  {language === 'ar' ? 'نوع الحساب والواجهة' : 'Account Workspace Mode'}
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  {language === 'ar'
+                    ? 'بدّل بين واجهة المتدرّب وبوابة الكابتن في أي وقت — لكل دور واجهته المنفصلة بالكامل.'
+                    : 'Switch between Trainee and Coach workspaces anytime — each role keeps a dedicated interface.'}
+                </p>
+              </div>
+            </div>
 
-        {/* Coach Role Permission Presets & Custom Module Toggles */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={switchingRole}
+                aria-pressed={userRole === 'athlete'}
+                onClick={() => void handleSwitchToAthlete()}
+                className={`p-3.5 rounded-xl border text-start transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                  userRole === 'athlete' && roleSwitchTarget !== 'coach'
+                    ? 'border-2 border-emerald-500 bg-emerald-500/10'
+                    : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0F0F11] hover:border-neutral-300 dark:hover:border-neutral-700'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      userRole === 'athlete' && roleSwitchTarget !== 'coach'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-emerald-500'
+                    }`}
+                  >
+                    <Dumbbell className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold truncate">
+                      {language === 'ar' ? 'لاعب / متدرّب' : 'Athlete / Trainee'}
+                    </p>
+                    <p className="text-[11px] text-neutral-500 truncate">
+                      {language === 'ar' ? 'التمارين والكورسات والقياسات' : 'Workouts, courses & tracking'}
+                    </p>
+                  </div>
+                </div>
+                {userRole === 'athlete' && (
+                  <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <Check className="w-3 h-3" />
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={switchingRole}
+                aria-pressed={userRole === 'coach' || roleSwitchTarget === 'coach'}
+                onClick={() => {
+                  if (userRole === 'coach') {
+                    setRoleSwitchTarget(null);
+                    return;
+                  }
+                  setSwitchCoachUsername(profile?.coachUsername || '');
+                  setRoleSwitchTarget((prev) => (prev === 'coach' ? null : 'coach'));
+                }}
+                className={`p-3.5 rounded-xl border text-start transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                  userRole === 'coach' || roleSwitchTarget === 'coach'
+                    ? 'border-2 border-amber-500 bg-amber-500/10'
+                    : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0F0F11] hover:border-neutral-300 dark:hover:border-neutral-700'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      userRole === 'coach' || roleSwitchTarget === 'coach'
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 text-amber-500'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold truncate">
+                      {language === 'ar' ? 'مدرب / كابتن' : 'Coach / Trainer'}
+                    </p>
+                    <p className="text-[11px] text-neutral-500 truncate">
+                      {language === 'ar' ? 'إدارة اللاعبين والكورسات والقاعة' : 'Athletes, courses & gym portal'}
+                    </p>
+                  </div>
+                </div>
+                {userRole === 'coach' && (
+                  <span className="w-5 h-5 rounded-full bg-amber-600 text-white flex items-center justify-center shrink-0">
+                    <Check className="w-3 h-3" />
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {roleSwitchTarget === 'coach' && userRole !== 'coach' && (
+              <form
+                onSubmit={handleConfirmSwitchToCoach}
+                className="p-4 rounded-xl bg-amber-500/8 border border-amber-500/35 space-y-3"
+              >
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-amber-700 dark:text-amber-300">
+                    {language === 'ar'
+                      ? 'اسم المستخدم الخاص بالكابتن (@username) — إجباري *'
+                      : 'Coach @username — Required *'}
+                  </label>
+                  <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
+                    {language === 'ar'
+                      ? 'سيظهر هذا اليوزر للمتدربين للبحث عنك وإرسال طلبات الانضمام.'
+                      : 'Athletes can search this @username to find you and send join requests.'}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="relative flex-1">
+                    <AtSign className="w-3.5 h-3.5 text-amber-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      dir="ltr"
+                      disabled={switchingRole}
+                      value={switchCoachUsername}
+                      onChange={(e) => setSwitchCoachUsername(e.target.value)}
+                      placeholder="coach_ali"
+                      className="w-full min-h-[42px] ps-8 pe-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={switchingRole || !canConfirmSwitchToCoach}
+                      className="min-h-[42px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      {switchingRole
+                        ? t.common.loading
+                        : language === 'ar'
+                          ? 'تفعيل واجهة المدرب'
+                          : 'Switch to Coach Portal'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={switchingRole}
+                      onClick={() => setRoleSwitchTarget(null)}
+                      className="min-h-[42px] px-3 rounded-xl border border-neutral-200 dark:border-neutral-700 text-xs font-medium cursor-pointer"
+                    >
+                      {t.common.cancel}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] font-medium">
+                  {switchUsernameStatus === 'idle' && (
+                    <span className="text-neutral-500">
+                      {language === 'ar'
+                        ? 'حروف إنجليزية صغيرة وأرقام و _ فقط (3 إلى 30 حرفاً).'
+                        : 'Lowercase letters, numbers, or _ only (3-30 chars).'}
+                    </span>
+                  )}
+                  {switchUsernameStatus === 'invalid' && (
+                    <span className="text-rose-500">
+                      {language === 'ar'
+                        ? 'استخدم 3 إلى 30 حرفاً (a-z, 0-9, _) بدون مسافات.'
+                        : 'Use 3–30 chars (a-z, 0-9, _) with no spaces.'}
+                    </span>
+                  )}
+                  {switchUsernameStatus === 'checking' && (
+                    <span className="text-neutral-500">
+                      {language === 'ar' ? 'جاري التحقق من التوفر...' : 'Checking availability...'}
+                    </span>
+                  )}
+                  {switchUsernameStatus === 'available' && (
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      {language === 'ar'
+                        ? `متاح: @${cleanSwitchCoachUsername}`
+                        : `Available: @${cleanSwitchCoachUsername}`}
+                    </span>
+                  )}
+                  {switchUsernameStatus === 'taken' && (
+                    <span className="text-rose-500">
+                      {language === 'ar' ? 'محجوز لمدرب آخر — جرّب يوزر غيره.' : 'Already taken — try another.'}
+                    </span>
+                  )}
+                </p>
+              </form>
+            )}
+          </div>
+        )}
+
+        {/* Coach-Only @username, Permissions & Read-Only Platform Subscription Status */}
         {isCoach && (
-          <CoachPermissionsPanel
-            value={coachPermissions}
-            onChange={(next) => void handlePermissionChange(next)}
-            saving={savingPerms}
-          />
+          <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-3">
+            <div className="p-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <AtSign className="w-3.5 h-3.5 text-amber-500" />
+                  <span className="text-neutral-500">
+                    {language === 'ar' ? 'يوزر الكابتن:' : 'Coach @username:'}
+                  </span>
+                  <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                    {profile?.coachUsername ? `@${profile.coachUsername}` : language === 'ar' ? 'غير محدد' : 'Not set'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCoachUsernameDraft(profile?.coachUsername || '');
+                    setEditingCoachUsername((v) => !v);
+                  }}
+                  className="text-xs font-semibold text-amber-600 dark:text-amber-400 cursor-pointer"
+                >
+                  {editingCoachUsername
+                    ? t.common.cancel
+                    : profile?.coachUsername
+                      ? language === 'ar'
+                        ? 'تعديل'
+                        : 'Edit'
+                      : language === 'ar'
+                        ? 'تعيين الآن'
+                        : 'Set Now'}
+                </button>
+              </div>
+              {editingCoachUsername && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const clean = normalizeCoachUsername(coachUsernameDraft);
+                    if (!isValidCoachUsernameFormat(clean)) {
+                      showToast(
+                        language === 'ar'
+                          ? 'استخدم 3-30 حرفاً إنجليزياً صغيراً أو أرقاماً أو _.'
+                          : 'Use 3-30 chars (a-z, 0-9, _).',
+                        'error'
+                      );
+                      return;
+                    }
+                    setSavingCoachUsername(true);
+                    try {
+                      await claimMyCoachUsername(clean);
+                      setEditingCoachUsername(false);
+                      showToast(t.common.savedSuccess);
+                    } catch (err) {
+                      const msg = (err as Error)?.message || '';
+                      showToast(
+                        msg === 'USERNAME_TAKEN'
+                          ? language === 'ar'
+                            ? 'اليوزر محجوز لمدرب آخر.'
+                            : 'Username already taken.'
+                          : formatAppError(err, language, t.common.errorGeneric),
+                        'error'
+                      );
+                    } finally {
+                      setSavingCoachUsername(false);
+                    }
+                  }}
+                  className="flex flex-col sm:flex-row gap-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    dir="ltr"
+                    value={coachUsernameDraft}
+                    onChange={(e) => setCoachUsernameDraft(e.target.value)}
+                    placeholder="coach_username"
+                    className="flex-1 min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingCoachUsername}
+                    className="min-h-[40px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {savingCoachUsername ? t.common.loading : t.common.save}
+                  </button>
+                </form>
+              )}
+            </div>
+
+            {!isAdmin && (
+              <div
+                className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                  coachPlatformActive
+                    ? 'bg-emerald-500/8 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+                    : 'bg-rose-500/10 border-rose-500/35 text-rose-800 dark:text-rose-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                  <span>
+                    {language === 'ar' ? 'حالة اشتراك المدرب في المنصة' : 'Coach Platform Subscription'}
+                  </span>
+                  <span>
+                    {coachPlatformActive
+                      ? language === 'ar'
+                        ? 'فعّال'
+                        : 'Active'
+                      : language === 'ar'
+                        ? 'منتهي / موقوف'
+                        : 'Expired / Suspended'}
+                  </span>
+                </div>
+                {(profile?.coachSubscriptionPlan || profile?.coachSubscriptionEndsAt) && (
+                  <p className="text-[11px] font-mono opacity-85">
+                    {profile?.coachSubscriptionPlan ? `${profile.coachSubscriptionPlan} · ` : ''}
+                    {profile?.coachSubscriptionEndsAt
+                      ? `${language === 'ar' ? 'ينتهي:' : 'Ends:'} ${profile.coachSubscriptionEndsAt}`
+                      : ''}
+                  </p>
+                )}
+                <p className="text-[11px] opacity-80">
+                  {language === 'ar'
+                    ? 'تجديد اشتراك المدرب يتم يدوياً عبر إدارة التطبيق فقط.'
+                    : 'Coach subscription renewals are handled manually by platform management only.'}
+                </p>
+              </div>
+            )}
+
+            <CoachPermissionsPanel
+              value={coachPermissions}
+              onChange={(next) => void handlePermissionChange(next)}
+              saving={savingPerms}
+            />
+          </div>
         )}
       </section>
 
       {/* Install & Offline Mode Card */}
       <OfflineAppCard />
 
-      {/* Coach Connection Card */}
+      {/* Coach Connection Card (Athletes only) */}
+      {(!isCoach || isAdmin) && (
       <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold flex items-center gap-2">
@@ -603,17 +995,17 @@ export const ProfileSettingsView: React.FC = () => {
           <div className="space-y-3">
             {isLocalDeviceMode && (
               <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-                <p className="text-amber-700 dark:text-amber-300 leading-relaxed">
+                <p className="text-amber-700 dark:text-amber-300">
                   {language === 'ar'
-                    ? 'أنت تستخدم الحساب المحلي دون اتصال. للارتباط بكابتن عبر الإنترنت واستلام الكورسات والرسائل يلزم تسجيل الدخول بحساب سحابي.'
-                    : 'You are in offline on-device mode. Sign in with a cloud account to link with a remote coach and sync courses.'}
+                    ? 'أنت غير متصل بالإنترنت، سجل الدخول للاتصال بمدربك.'
+                    : 'You are offline. Sign in to connect.'}
                 </p>
                 <button
                   type="button"
                   onClick={signOutUser}
-                  className="min-h-[34px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold shrink-0 cursor-pointer"
+                  className="min-h-[36px] px-3.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold shrink-0 cursor-pointer"
                 >
-                  {language === 'ar' ? 'تسجيل دخول سحابي' : 'Sign In to Cloud'}
+                  {language === 'ar' ? 'تسجيل الدخول' : 'Sign In'}
                 </button>
               </div>
             )}
@@ -646,6 +1038,7 @@ export const ProfileSettingsView: React.FC = () => {
           </div>
         )}
       </section>
+      )}
 
       {/* Profile & Notifications Form */}
       <form onSubmit={handleSave} className="space-y-6">

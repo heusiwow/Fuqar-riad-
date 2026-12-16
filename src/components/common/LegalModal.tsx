@@ -107,6 +107,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({ open, initialTab = 'priv
                     تُستخدم الكاميرا حصرياً عند طلب المستخدم لمسح رمز QR الخاص بالكابتن أو مسح باركود المكملات، ولا يتم التقاط أو حفظ أي صور من الماسح تلقائياً. عند تفعيل العمل دون اتصال، تُحفظ بياناتك محلياً على جهازك وتتم مزامنتها فور توفر الإنترنت.
                   </p>
                 </section>
+                <section className="space-y-1.5">
+                  <h4 className="font-bold text-neutral-900 dark:text-white">٤. الموقع الجغرافي وخرائط Google</h4>
+                  <p>
+                    يُطلب إذن الموقع الجغرافي بموافقة صريحة وقابلة للإلغاء في أي وقت من إعدادات المتصفح أو الجهاز لعرض أقرب القاعات الرياضية المسجلة على الخريطة. يدمج التطبيق ميزات خرائط Google وتخضع بيانات الخرائط لـ{' '}
+                    <a
+                      href="https://policies.google.com/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-emerald-600 dark:text-emerald-400 underline"
+                    >
+                      سياسة خصوصية Google
+                    </a>
+                    .
+                  </p>
+                </section>
               </>
             ) : (
               <>
@@ -126,6 +141,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({ open, initialTab = 'priv
                   <h4 className="font-bold text-neutral-900 dark:text-white">3. Camera & Offline Storage</h4>
                   <p>
                     Camera access is used solely on demand for scanning Coach QR codes and supplement product barcodes. Offline data is stored locally on your device and synced automatically once connectivity resumes.
+                  </p>
+                </section>
+                <section className="space-y-1.5">
+                  <h4 className="font-bold text-neutral-900 dark:text-white">4. Location & Google Maps</h4>
+                  <p>
+                    Location access requires your explicit, revocable consent (changeable anytime in browser or device settings) to sort nearby supported gyms. This app integrates Google Maps features subject to the{' '}
+                    <a
+                      href="https://policies.google.com/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-emerald-600 dark:text-emerald-400 underline"
+                    >
+                      Google Privacy Policy
+                    </a>
+                    .
                   </p>
                 </section>
               </>
@@ -150,6 +180,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({ open, initialTab = 'priv
                   يتحمل مدرب أو مدير كل قاعة مسؤولية دقة أسعار وتوفر المكملات المسجلة في متجره الخاص وصلاحية اشتراكات لاعبيه وتحديث تواريخ التجديد.
                 </p>
               </section>
+              <section className="space-y-1.5">
+                <h4 className="font-bold text-neutral-900 dark:text-white">٤. شروط خرائط Google</h4>
+                <p>
+                  يدمج هذا التطبيق ميزات خرائط Google؛ وباستخدامك للخرائط داخل التطبيق فإنك توافق على الالتزام بـ{' '}
+                  <a
+                    href="https://maps.google.com/help/terms_maps/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-emerald-600 dark:text-emerald-400 underline"
+                  >
+                    شروط الخدمة الإضافية للمستخدم النهائي لخرائط Google
+                  </a>
+                  .
+                </p>
+              </section>
             </>
           ) : (
             <>
@@ -169,6 +214,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({ open, initialTab = 'priv
                 <h4 className="font-bold text-neutral-900 dark:text-white">3. Gym Store & Membership Accuracy</h4>
                 <p>
                   Each gym coach or administrator is solely responsible for the accuracy of supplement stock, pricing, and athlete membership expiration dates recorded under their gym account.
+                </p>
+              </section>
+              <section className="space-y-1.5">
+                <h4 className="font-bold text-neutral-900 dark:text-white">4. Google Maps Integration</h4>
+                <p>
+                  This application integrates Google Maps features. By using the in-app maps, you agree to be bound by the{' '}
+                  <a
+                    href="https://maps.google.com/help/terms_maps/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-emerald-600 dark:text-emerald-400 underline"
+                  >
+                    Google Maps/Google Earth Additional Terms of Service
+                  </a>
+                  .
                 </p>
               </section>
             </>

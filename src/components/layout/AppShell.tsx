@@ -70,7 +70,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     isCoach,
     coachPermissions,
     isAdmin,
-    openCoachAccountsTab,
     toasts,
     showToast,
   } = useApp();
@@ -84,6 +83,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const [notifPermission, setNotifPermission] = useState<string>(() =>
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
+
+  useEffect(() => {
+    if (activeSection === 'admin' && !isAdmin) {
+      setActiveSection(homeSection);
+    }
+  }, [activeSection, isAdmin, homeSection, setActiveSection]);
 
   // Register overlays with hardware/system Back and Escape
   useEffect(() => {
@@ -215,7 +220,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   }, [isCoach, canSeeCoachMessaging, unreadMessagesCount, isAdmin, t.nav]);
 
   const personalTrainingItems: NavItem[] = useMemo(() => {
-    if (isCoach) {
+    if (isCoach && !isAdmin) {
+      return [];
+    }
+    if (isAdmin) {
       return [
         { id: 'dashboard', label: t.nav.dashboard, icon: LayoutDashboard },
         { id: 'workouts', label: t.nav.workouts, icon: ClipboardList },
@@ -243,7 +251,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         ? [{ id: 'supplements' as AppSection, label: t.nav.supplements, icon: Package }]
         : []),
       { id: 'messaging', label: t.nav.messaging, icon: MessageSquare, badge: unreadMessagesCount },
-      ...(isAdmin ? [{ id: 'admin' as AppSection, label: t.nav.admin, icon: Building2 }] : []),
     ];
   }, [isCoach, isAdmin, hasGymStoreAccess, unreadMessagesCount, t.nav]);
 
@@ -256,38 +263,45 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     [coachConsoleItems, personalTrainingItems, t.nav.profile]
   );
 
-  const mobilePrimaryTabs: AppSection[] = isCoach
-    ? (['coach', canSeeCoachMessaging ? 'messaging' : 'workouts', 'exercises', 'live'] as AppSection[])
-    : (['dashboard', 'exercises', 'live', 'programs'] as AppSection[]);
+  const mobilePrimaryTabs: AppSection[] =
+    isCoach && !isAdmin
+      ? (canSeeCoachMessaging
+          ? (['coach', 'messaging', 'supplements', 'exercises'] as AppSection[])
+          : (['coach', 'supplements', 'exercises', 'profile'] as AppSection[]))
+      : isAdmin
+        ? (['admin', 'coach', 'messaging', 'supplements'] as AppSection[])
+        : (['dashboard', 'exercises', 'live', 'programs'] as AppSection[]);
 
-  const mobileSecondaryTabs: AppSection[] = isCoach
-    ? (
-        [
-          'supplements',
-          'dashboard',
-          'workouts',
-          'programs',
-          'history',
-          'analytics',
-          'progress',
-          'philosophies',
-          'ai',
-          ...(isAdmin ? (['admin'] as AppSection[]) : []),
-          'profile',
-        ] as AppSection[]
-      ).filter((id, idx, arr) => !mobilePrimaryTabs.includes(id) && arr.indexOf(id) === idx)
-    : ([
-        ...(hasGymStoreAccess ? (['supplements'] as AppSection[]) : []),
-        'philosophies',
-        'workouts',
-        'history',
-        'analytics',
-        'progress',
-        'ai',
-        'messaging',
-        ...(isAdmin ? (['admin'] as AppSection[]) : []),
-        'profile',
-      ] as AppSection[]);
+  const mobileSecondaryTabs: AppSection[] =
+    isCoach && !isAdmin
+      ? (['profile'] as AppSection[]).filter((id) => !mobilePrimaryTabs.includes(id))
+      : isAdmin
+        ? (
+            [
+              'exercises',
+              'dashboard',
+              'workouts',
+              'programs',
+              'live',
+              'history',
+              'analytics',
+              'progress',
+              'philosophies',
+              'ai',
+              'profile',
+            ] as AppSection[]
+          ).filter((id, idx, arr) => !mobilePrimaryTabs.includes(id) && arr.indexOf(id) === idx)
+        : ([
+            ...(hasGymStoreAccess ? (['supplements'] as AppSection[]) : []),
+            'philosophies',
+            'workouts',
+            'history',
+            'analytics',
+            'progress',
+            'ai',
+            'messaging',
+            'profile',
+          ] as AppSection[]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -398,27 +412,63 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen flex bg-neutral-50 dark:bg-[#0F0F11] text-neutral-900 dark:text-neutral-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-e border-neutral-200/80 dark:border-neutral-800/80 bg-white/95 dark:bg-[#141417] sticky top-0 h-screen">
-        <div className="h-16 px-5 flex items-center justify-between border-b border-neutral-200/80 dark:border-neutral-800/80">
+      <aside
+        className={`hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-e sticky top-0 h-screen ${
+          isCoach && !isAdmin
+            ? 'border-amber-500/25 bg-[#FFFDF8] dark:bg-[#141310]'
+            : 'border-neutral-200/80 dark:border-neutral-800/80 bg-white/95 dark:bg-[#141417]'
+        }`}
+      >
+        <div
+          className={`h-16 px-5 flex items-center justify-between border-b ${
+            isCoach && !isAdmin
+              ? 'border-amber-500/20'
+              : 'border-neutral-200/80 dark:border-neutral-800/80'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setActiveSection(homeSection)}
             className="text-start cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             aria-label={t.brand}
           >
-            <BrandLogo size="sm" subtitle={language === 'ar' ? 'فورم' : undefined} />
+            <BrandLogo
+              size="sm"
+              subtitle={
+                isAdmin
+                  ? language === 'ar'
+                    ? 'إدارة المنصة'
+                    : 'Developer'
+                  : isCoach
+                    ? language === 'ar'
+                      ? 'بوابة الكابتن'
+                      : 'Coach Hub'
+                    : language === 'ar'
+                      ? 'فورم'
+                      : undefined
+              }
+            />
           </button>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
           {isCoach && coachConsoleItems.length > 0 && (
             <div className="space-y-1">
-              <p className="px-3 pb-1 text-[11px] font-semibold text-neutral-400 dark:text-neutral-500">
-                {language === 'ar' ? 'إدارة الكابتن' : 'Coach Console'}
+              <p className="px-3 pb-1 text-[11px] font-semibold text-amber-600/90 dark:text-amber-400/80">
+                {language === 'ar' ? 'مساحة عمل المدرب' : 'Coach Workspace'}
               </p>
               {coachConsoleItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeSection === item.id;
+                const accentBg =
+                  isCoach && !isAdmin
+                    ? 'bg-amber-500/12 border-amber-500/25'
+                    : 'bg-emerald-500/12 border-emerald-500/20';
+                const accentText =
+                  isCoach && !isAdmin
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-emerald-700 dark:text-emerald-400';
+                const accentIcon = isCoach && !isAdmin ? 'text-amber-500' : 'text-emerald-500';
                 return (
                   <button
                     key={item.id}
@@ -426,7 +476,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                     onClick={() => setActiveSection(item.id)}
                     className={`relative w-full min-h-[42px] px-3 py-2 rounded-xl text-sm font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       isActive
-                        ? 'text-emerald-700 dark:text-emerald-400'
+                        ? accentText
                         : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800/60 hover:text-neutral-900 dark:hover:text-neutral-100'
                     }`}
                   >
@@ -434,15 +484,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                       <motion.span
                         layoutId="sidebar-active-bg"
                         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 rounded-xl bg-emerald-500/12 border border-emerald-500/20 pointer-events-none"
+                        className={`absolute inset-0 rounded-xl border pointer-events-none ${accentBg}`}
                       />
                     )}
                     <span className="relative z-10 flex items-center gap-3 truncate">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-emerald-500' : ''}`} />
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? accentIcon : ''}`} />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.badge && item.badge > 0 ? (
-                      <span className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-mono font-bold flex items-center justify-center shrink-0 tabular-nums">
+                      <span className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[10px] font-mono font-bold flex items-center justify-center shrink-0 tabular-nums">
                         {item.badge > 9 ? '9+' : item.badge}
                       </span>
                     ) : null}
@@ -452,6 +502,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
           )}
 
+          {personalTrainingItems.length > 0 && (
           <div className="space-y-1">
             {isCoach && (
               <p className="px-3 pb-1 text-[11px] font-semibold text-neutral-400 dark:text-neutral-500">
@@ -497,6 +548,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               );
             })}
           </div>
+          )}
         </nav>
 
         {/* User Footer */}
@@ -631,14 +683,25 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveSection('live')}
-              className="min-h-[38px] px-3 sm:px-4 py-1.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm transition-colors cursor-pointer"
-            >
-              <Activity className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-700" />
-              <span>{activeSession ? t.dashboard.resumeSession : t.nav.live}</span>
-            </button>
+            {isCoach && !isAdmin ? (
+              <button
+                type="button"
+                onClick={() => setActiveSection('supplements')}
+                className="min-h-[38px] px-3 sm:px-4 py-1.5 rounded-full bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm transition-colors cursor-pointer"
+              >
+                <Package className="w-3.5 h-3.5" />
+                <span>{t.nav.supplements}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveSection('live')}
+                className="min-h-[38px] px-3 sm:px-4 py-1.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm transition-colors cursor-pointer"
+              >
+                <Activity className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-700" />
+                <span>{activeSession ? t.dashboard.resumeSession : t.nav.live}</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -872,8 +935,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                   )}
                 </div>
 
-                {/* Workouts Results */}
-                {searchResults.workouts.length > 0 && (
+                {/* Workouts Results (Athletes & Admin only) */}
+                {(!isCoach || isAdmin) && searchResults.workouts.length > 0 && (
                   <div>
                     <p className="px-2 pb-1.5 text-xs font-medium text-neutral-500 dark:text-neutral-400">
                       {t.nav.workouts}
@@ -1066,7 +1129,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                                   }
                                   if (rem.type === 'subscription_alert') {
                                     if (isCoach) {
-                                      openCoachAccountsTab();
+                                      setActiveSection('profile');
                                     } else {
                                       setActiveSection('messaging');
                                     }
@@ -1089,8 +1152,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                                 {rem.type === 'subscription_alert'
                                   ? isCoach
                                     ? language === 'ar'
-                                      ? 'مراجعة الاشتراكات'
-                                      : 'Review Subscriptions'
+                                      ? 'حالة الاشتراك'
+                                      : 'Subscription Status'
                                     : language === 'ar'
                                       ? 'تواصل مع الكابتن'
                                       : 'Message Coach'

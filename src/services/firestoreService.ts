@@ -21,12 +21,14 @@ import {
   BodyMeasurement,
   CoachAssignment,
   CoachGroup,
+  CoachJoinRequest,
   CoachingLink,
   CoachMessage,
   CoachPermissions,
   CoachProfileCode,
   CoachSubscriptionTier,
   CoachTeamMember,
+  CoachUsernameDirectoryEntry,
   Exercise,
   ExerciseFlag,
   ExerciseNote,
@@ -34,6 +36,8 @@ import {
   GymStore,
   GymSubscriptionRecord,
   GymSupplementItem,
+  SupportedGym,
+  SupportedGymContact,
   Language,
   ManualMacroLog,
   NotificationSettings,
@@ -169,8 +173,8 @@ export async function ensureUserProfile(
           const data = cachedSnap.data() as UserProfile;
           return {
             ...data,
-            role: data.role ?? (email.toLowerCase() === 'abdulhamidraghad093@gmail.com' ? 'gym_admin' : 'athlete'),
-            roleSelected: data.roleSelected ?? (email.toLowerCase() === 'abdulhamidraghad093@gmail.com' ? true : false),
+            role: data.role ?? (email.toLowerCase() === 'fuqarriad@gmail.com' ? 'gym_admin' : 'athlete'),
+            roleSelected: data.roleSelected ?? (email.toLowerCase() === 'fuqarriad@gmail.com' ? true : false),
             ageGroup: data.ageGroup ?? 'adult',
           };
         }
@@ -187,20 +191,21 @@ export async function ensureUserProfile(
       const data = snap.data() as UserProfile;
       const hydrated: UserProfile = {
         ...data,
-        role: data.role ?? (email.toLowerCase() === 'abdulhamidraghad093@gmail.com' ? 'gym_admin' : 'athlete'),
-        roleSelected: data.roleSelected ?? (email.toLowerCase() === 'abdulhamidraghad093@gmail.com' ? true : false),
+        role: data.role ?? (email.toLowerCase() === 'fuqarriad@gmail.com' ? 'gym_admin' : 'athlete'),
+        roleSelected: data.roleSelected ?? (email.toLowerCase() === 'fuqarriad@gmail.com' ? true : false),
         ageGroup: data.ageGroup ?? 'adult',
       };
       saveCachedProfile(uid, hydrated);
       return hydrated;
     }
 
-    const isBootstrapAdmin = email.toLowerCase() === 'abdulhamidraghad093@gmail.com';
+    const isBootstrapAdmin = email.toLowerCase() === 'fuqarriad@gmail.com';
     const initialRole: UserRole = isBootstrapAdmin ? 'gym_admin' : defaults?.role ?? 'athlete';
     const safeName = clampString(displayName || email.split('@')[0] || 'Athlete', 100) || 'Athlete';
     const initialProfile: UserProfile = {
       uid,
       displayName: safeName,
+      email: clampString(email, 254),
       role: initialRole,
       roleSelected: isBootstrapAdmin,
       ageGroup: 'adult',
@@ -212,6 +217,7 @@ export async function ensureUserProfile(
       trainingGoal: 'hypertrophy',
       preferredSplit: 'push_pull_legs',
       favoriteExerciseIds: [],
+      lastActiveAtIso: new Date().toISOString(),
       notificationSettings: {
         scheduledWorkout: true,
         programSchedule: true,
@@ -257,6 +263,7 @@ export async function updateUserProfileSettings(
       | 'displayName'
       | 'role'
       | 'roleSelected'
+      | 'coachUsername'
       | 'ageGroup'
       | 'language'
       | 'theme'
@@ -282,6 +289,10 @@ export async function updateUserProfileSettings(
     if (updates.displayName !== undefined) payload.displayName = clampString(updates.displayName, 100) || 'Athlete';
     if (updates.role !== undefined) payload.role = updates.role;
     if (updates.roleSelected !== undefined) payload.roleSelected = Boolean(updates.roleSelected);
+    if (updates.coachUsername !== undefined) {
+      const cleanUname = normalizeCoachUsername(updates.coachUsername);
+      payload.coachUsername = isValidCoachUsernameFormat(cleanUname) ? cleanUname : '';
+    }
     if (updates.ageGroup !== undefined) payload.ageGroup = updates.ageGroup;
     if (updates.language !== undefined) payload.language = updates.language;
     if (updates.theme !== undefined) payload.theme = updates.theme;
@@ -338,6 +349,7 @@ export async function updateUserProfileSettings(
       if (updates.displayName !== undefined) localUpdates.displayName = payload.displayName as string;
       if (updates.role !== undefined) localUpdates.role = updates.role;
       if (updates.roleSelected !== undefined) localUpdates.roleSelected = Boolean(updates.roleSelected);
+      if (payload.coachUsername !== undefined) localUpdates.coachUsername = payload.coachUsername as string;
       if (updates.ageGroup !== undefined) localUpdates.ageGroup = updates.ageGroup;
       if (updates.language !== undefined) localUpdates.language = updates.language;
       if (updates.theme !== undefined) localUpdates.theme = updates.theme;
@@ -2763,13 +2775,18 @@ export async function ensureOrGetCoachCode(
 
 export async function updateCoachCodeConfig(
   coachCode: string,
-  updates: Partial<Pick<CoachProfileCode, 'coachName' | 'gymName' | 'currency' | 'subscriptionTiers' | 'isActive'>>
+  updates: Partial<
+    Pick<CoachProfileCode, 'coachName' | 'gymName' | 'currency' | 'subscriptionTiers' | 'isActive' | 'coachUsername'>
+  >
 ): Promise<void> {
   const payload: Record<string, unknown> = {
     currency: FIXED_GYM_CURRENCY,
   };
   if (updates.coachName !== undefined) payload.coachName = clampString(updates.coachName, 100) || 'Coach';
   if (updates.gymName !== undefined) payload.gymName = clampString(updates.gymName, 120);
+  if (updates.coachUsername !== undefined) {
+    payload.coachUsername = normalizeCoachUsername(updates.coachUsername);
+  }
   if (updates.subscriptionTiers !== undefined) {
     payload.subscriptionTiers = updates.subscriptionTiers.slice(0, 20).map((t) => ({
       id: clampString(t.id, 64) || generateSafeId('tier'),
@@ -2783,6 +2800,13 @@ export async function updateCoachCodeConfig(
 
   if (isLocalDeviceModeEnabled() || localGetCollection('coachCodes').some((c) => c.coachCode === coachCode)) {
     localPatchCollectionItem('coachCodes', 'coachCode', coachCode, payload);
+    const uname = normalizeCoachUsername(updates.coachUsername || '');
+    if (uname && (updates.coachName !== undefined || updates.gymName !== undefined)) {
+      localPatchCollectionItem('coachUsernames', 'username', uname, {
+        ...(updates.coachName !== undefined ? { coachName: payload.coachName } : {}),
+        ...(updates.gymName !== undefined ? { gymName: payload.gymName } : {}),
+      });
+    }
     return;
   }
 
@@ -2791,6 +2815,13 @@ export async function updateCoachCodeConfig(
       ...payload,
       updatedAt: serverTimestamp(),
     });
+    const uname = normalizeCoachUsername(updates.coachUsername || '');
+    if (uname && (updates.coachName !== undefined || updates.gymName !== undefined)) {
+      const dirPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      if (updates.coachName !== undefined) dirPatch.coachName = payload.coachName;
+      if (updates.gymName !== undefined) dirPatch.gymName = payload.gymName;
+      await updateDoc(doc(db, 'coachUsernames', uname), dirPatch).catch(() => {});
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `coachCodes/${coachCode}`);
   }
@@ -3338,6 +3369,10 @@ function sanitizeSupplementItem(raw: Partial<GymSupplementItem>): GymSupplementI
     raw.price !== undefined && raw.price !== null && !Number.isNaN(Number(raw.price)) && Number(raw.price) >= 0
       ? Math.min(100000000, Math.round(Number(raw.price)))
       : undefined;
+  const rawImg = clampString(raw.imageUrl, 1000);
+  const imageUrl = rawImg && /^https?:\/\//i.test(rawImg) ? rawImg : undefined;
+  const servingSize = clampString(raw.servingSize, 80) || undefined;
+  const nutritionSummary = clampString(raw.nutritionSummary, 240) || undefined;
 
   return {
     id: clampString(raw.id, 128) || generateSafeId('sup'),
@@ -3346,6 +3381,9 @@ function sanitizeSupplementItem(raw: Partial<GymSupplementItem>): GymSupplementI
     category,
     brand: clampString(raw.brand, 80),
     sizeLabel: clampString(raw.sizeLabel, 60),
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(servingSize ? { servingSize } : {}),
+    ...(nutritionSummary ? { nutritionSummary } : {}),
     ...(priceNum !== undefined ? { price: priceNum } : {}),
     quantity: Math.max(0, Math.min(100000, Math.round(Number(raw.quantity) || 0))),
     notes: clampString(raw.notes, 300),
@@ -3689,6 +3727,38 @@ export async function deleteUserAccountData(
     handleFirestoreError(error, OperationType.DELETE, `gymStores/${uid}`);
   }
 
+  // 5a. Delete coach username directory entries owned by this user
+  try {
+    const dirSnap = await getDocs(query(collection(db, 'coachUsernames'), where('coachId', '==', uid)));
+    await deleteDocRefsInBatches(
+      dirSnap.docs.map((d) => d.ref),
+      'coachUsernames'
+    );
+  } catch {
+    // Non-fatal if user had no coach username entry
+  }
+
+  // 5b. Clean up coachJoinRequests where user is athlete or coach
+  try {
+    const reqSnaps = await Promise.all([
+      getDocs(query(collection(db, 'coachJoinRequests'), where('athleteUid', '==', uid))),
+      getDocs(query(collection(db, 'coachJoinRequests'), where('coachId', '==', uid))),
+    ]);
+    const seenReqPaths = new Set<string>();
+    const reqRefsToDelete: Array<ReturnType<typeof doc>> = [];
+    for (const snap of reqSnaps) {
+      for (const d of snap.docs) {
+        if (!seenReqPaths.has(d.ref.path) && (d.data() as CoachJoinRequest).athleteUid === uid) {
+          seenReqPaths.add(d.ref.path);
+          reqRefsToDelete.push(d.ref);
+        }
+      }
+    }
+    await deleteDocRefsInBatches(reqRefsToDelete, 'coachJoinRequests');
+  } catch {
+    // Non-fatal if no join requests exist
+  }
+
   // 6. Delete isolated PII document and root user profile last
   try {
     const privateRef = doc(db, 'users', uid, 'private', 'info');
@@ -3718,7 +3788,882 @@ export async function deleteUserAccountData(
   }
 }
 
+// =========================================================================
+// Coach Username Directory & Iraq Supported Gyms + Consent Join Requests
+// =========================================================================
 
+export const DEVELOPER_ADMIN_EMAIL = 'fuqarriad@gmail.com';
 
+export function isDeveloperAdminEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === DEVELOPER_ADMIN_EMAIL);
+}
 
+export function normalizeCoachUsername(raw: string): string {
+  return (raw || '').trim().replace(/^@+/, '').toLowerCase().replace(/\s+/g, '');
+}
 
+export function isValidCoachUsernameFormat(raw: string): boolean {
+  const clean = normalizeCoachUsername(raw);
+  return /^[a-z0-9_]{3,30}$/.test(clean);
+}
+
+export async function checkCoachUsernameAvailability(
+  rawUsername: string,
+  currentUid?: string
+): Promise<boolean> {
+  const clean = normalizeCoachUsername(rawUsername);
+  if (!isValidCoachUsernameFormat(clean)) return false;
+
+  if (isLocalDeviceModeEnabled() || isLocalDeviceUid(currentUid)) {
+    const items = localGetCollection<CoachUsernameDirectoryEntry & Record<string, unknown>>('coachUsernames');
+    const existing = items.find((item) => item.username === clean);
+    return !existing || existing.coachId === currentUid;
+  }
+
+  try {
+    const snap = await getDoc(doc(db, 'coachUsernames', clean));
+    if (!snap.exists()) return true;
+    const data = snap.data() as CoachUsernameDirectoryEntry;
+    return data.coachId === currentUid;
+  } catch {
+    return false;
+  }
+}
+
+export async function deactivateCoachUsername(uid: string, rawUsername?: string): Promise<void> {
+  const clean = normalizeCoachUsername(rawUsername || '');
+  if (!isValidCoachUsernameFormat(clean)) return;
+
+  if (isLocalDeviceUid(uid) || isLocalDeviceModeEnabled()) {
+    const items = localGetCollection<CoachUsernameDirectoryEntry & Record<string, unknown>>('coachUsernames');
+    const existing = items.find((item) => item.username === clean && item.coachId === uid);
+    if (existing) {
+      localPatchCollectionItem('coachUsernames', 'username', clean, { isActive: false });
+    }
+    return;
+  }
+
+  try {
+    const dirRef = doc(db, 'coachUsernames', clean);
+    const snap = await getDoc(dirRef);
+    if (snap.exists() && (snap.data() as CoachUsernameDirectoryEntry).coachId === uid) {
+      await commitWithOfflineSupport(
+        updateDoc(dirRef, {
+          isActive: false,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+  } catch {
+    // Non-fatal if username directory record is unavailable
+  }
+}
+
+export async function claimCoachUsername(params: {
+  uid: string;
+  role?: 'coach' | 'gym_admin';
+  username: string;
+  coachName: string;
+  previousUsername?: string;
+  coachCode?: string;
+  gymName?: string;
+  governorateId?: string;
+  governorateAr?: string;
+  governorateEn?: string;
+  coachSpecialty?: string;
+  coachExperience?: string;
+  coachBio?: string;
+  coachPermissions?: CoachPermissions;
+}): Promise<string> {
+  const clean = normalizeCoachUsername(params.username);
+  if (!isValidCoachUsernameFormat(clean)) {
+    throw new Error('INVALID_COACH_USERNAME');
+  }
+
+  const available = await checkCoachUsernameAvailability(clean, params.uid);
+  if (!available) {
+    throw new Error('USERNAME_TAKEN');
+  }
+
+  const prevClean = normalizeCoachUsername(params.previousUsername || '');
+  const cleanCoachName = clampString(params.coachName, 100) || 'Coach';
+  const targetRole: 'coach' | 'gym_admin' = params.role === 'gym_admin' ? 'gym_admin' : 'coach';
+  const sanitizedPermissions: CoachPermissions | undefined = params.coachPermissions
+    ? {
+        mode:
+          params.coachPermissions.mode === 'coach_only' || params.coachPermissions.mode === 'custom'
+            ? params.coachPermissions.mode
+            : 'coach_owner',
+        manageAthletes: Boolean(params.coachPermissions.manageAthletes),
+        manageCourses: Boolean(params.coachPermissions.manageCourses),
+        manageFinance: Boolean(params.coachPermissions.manageFinance),
+        manageTeam: Boolean(params.coachPermissions.manageTeam),
+        manageBroadcasts: Boolean(params.coachPermissions.manageBroadcasts),
+        manageQr: Boolean(params.coachPermissions.manageQr),
+      }
+    : undefined;
+
+  const entry: Omit<CoachUsernameDirectoryEntry, 'createdAt' | 'updatedAt'> = {
+    username: clean,
+    coachId: params.uid,
+    coachName: cleanCoachName,
+    coachCode: clampString(params.coachCode, 32),
+    gymName: clampString(params.gymName, 120),
+    governorateId: clampString(params.governorateId, 40),
+    governorateAr: clampString(params.governorateAr, 60),
+    governorateEn: clampString(params.governorateEn, 60),
+    coachSpecialty: clampString(params.coachSpecialty, 160),
+    coachExperience: clampString(params.coachExperience, 80),
+    coachBio: clampString(params.coachBio, 600),
+    isActive: true,
+  };
+
+  if (isLocalDeviceUid(params.uid) || isLocalDeviceModeEnabled()) {
+    if (prevClean && prevClean !== clean) {
+      localDeleteCollectionItem('coachUsernames', 'username', prevClean);
+    }
+    localUpsertCollectionItem('coachUsernames', 'username', entry as unknown as Record<string, unknown>);
+    localUpdateProfile({
+      role: targetRole,
+      roleSelected: true,
+      coachUsername: clean,
+      displayName: cleanCoachName,
+      ...(sanitizedPermissions ? { coachPermissions: sanitizedPermissions } : {}),
+    });
+    const localCode = localGetCollection<CoachProfileCode & Record<string, unknown>>('coachCodes').find(
+      (c) => c.coachId === params.uid
+    );
+    if (localCode) {
+      localPatchCollectionItem('coachCodes', 'coachCode', localCode.coachCode, {
+        coachUsername: clean,
+        coachName: cleanCoachName,
+      });
+    }
+    return clean;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    const userRef = doc(db, 'users', params.uid);
+    batch.update(userRef, {
+      role: targetRole,
+      roleSelected: true,
+      coachUsername: clean,
+      displayName: cleanCoachName,
+      ...(sanitizedPermissions ? { coachPermissions: sanitizedPermissions } : {}),
+      updatedAt: serverTimestamp(),
+    });
+
+    const dirRef = doc(db, 'coachUsernames', clean);
+    const existingDirSnap = await getDoc(dirRef);
+    if (existingDirSnap.exists()) {
+      batch.update(dirRef, {
+        ...entry,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(dirRef, {
+        ...entry,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (prevClean && prevClean !== clean) {
+      const prevRef = doc(db, 'coachUsernames', prevClean);
+      const prevSnap = await getDoc(prevRef);
+      if (prevSnap.exists() && (prevSnap.data() as CoachUsernameDirectoryEntry).coachId === params.uid) {
+        batch.delete(prevRef);
+      }
+    }
+
+    try {
+      const codeSnap = await getDocs(query(collection(db, 'coachCodes'), where('coachId', '==', params.uid)));
+      if (!codeSnap.empty) {
+        batch.update(codeSnap.docs[0].ref, {
+          coachUsername: clean,
+          coachName: cleanCoachName,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Non-fatal if coachCodes record does not exist yet
+    }
+
+    await commitWithOfflineSupport(batch.commit());
+    const cached = loadCachedProfile(params.uid);
+    if (cached) {
+      saveCachedProfile(params.uid, {
+        ...cached,
+        role: targetRole,
+        roleSelected: true,
+        coachUsername: clean,
+        displayName: cleanCoachName,
+        ...(sanitizedPermissions ? { coachPermissions: sanitizedPermissions } : {}),
+      });
+    }
+    return clean;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `coachUsernames/${clean}`);
+  }
+}
+
+export function subscribeCoachDirectory(cb: (coaches: CoachUsernameDirectoryEntry[]) => void): Unsubscribe {
+  if (isLocalDeviceModeEnabled()) {
+    return localSubscribeCollection<CoachUsernameDirectoryEntry>(
+      'coachUsernames',
+      (items) => cb(items.filter((c) => c.isActive !== false)),
+      undefined
+    );
+  }
+  const q = query(collection(db, 'coachUsernames'), where('isActive', '==', true));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as CoachUsernameDirectoryEntry);
+      list.sort((a, b) => a.coachName.localeCompare(b.coachName));
+      cb(list);
+    },
+    () => cb([])
+  );
+}
+
+export function subscribeSupportedGyms(
+  includeInactive: boolean,
+  cb: (gyms: SupportedGym[]) => void
+): Unsubscribe {
+  if (isLocalDeviceModeEnabled()) {
+    return localSubscribeCollection<SupportedGym>(
+      'supportedGyms',
+      (items) => cb(includeInactive ? items : items.filter((g) => g.isActive !== false)),
+      undefined
+    );
+  }
+  const colRef = collection(db, 'supportedGyms');
+  const q = includeInactive ? colRef : query(colRef, where('isActive', '==', true));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as SupportedGym);
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      cb(list);
+    },
+    (err) => {
+      console.warn('Supported gyms subscription fallback:', err.message);
+      cb([]);
+    }
+  );
+}
+
+export function subscribeSupportedGymContacts(
+  includeInactive: boolean,
+  cb: (contacts: SupportedGymContact[]) => void
+): Unsubscribe {
+  if (isLocalDeviceModeEnabled()) {
+    return localSubscribeCollection<SupportedGymContact>(
+      'supportedGymContacts',
+      (items) => cb(includeInactive ? items : items.filter((c) => c.isActive !== false)),
+      undefined
+    );
+  }
+  const colRef = collection(db, 'supportedGymContacts');
+  const q = includeInactive ? colRef : query(colRef, where('isActive', '==', true));
+  return onSnapshot(
+    q,
+    (snap) => cb(snap.docs.map((d) => d.data() as SupportedGymContact)),
+    () => cb([])
+  );
+}
+
+export async function saveSupportedGym(
+  gymInput: {
+    id?: string;
+    name: string;
+    governorateId: string;
+    governorateAr: string;
+    governorateEn: string;
+    district?: string;
+    address?: string;
+    latitude: number;
+    longitude: number;
+    coachId: string;
+    coachName: string;
+    coachUsername?: string;
+    coachSpecialty?: string;
+    coachExperience?: string;
+    coachBio?: string;
+    workingHours?: string;
+    isActive: boolean;
+  },
+  contactInput: {
+    coachPhone?: string;
+    coachEmail?: string;
+  },
+  isExisting = false
+): Promise<string> {
+  const gymId = clampString(gymInput.id, 128) || generateSafeId('gym');
+  const lat = Math.max(28, Math.min(38.5, Number(gymInput.latitude) || 33.3152));
+  const lng = Math.max(38, Math.min(49.5, Number(gymInput.longitude) || 44.3661));
+  const cleanCoachId = clampString(gymInput.coachId, 128);
+  const cleanCoachName = clampString(gymInput.coachName, 100);
+  const cleanCoachUsername = normalizeCoachUsername(gymInput.coachUsername || '').slice(0, 30);
+
+  const gymPayload: Omit<SupportedGym, 'createdAt' | 'updatedAt'> = {
+    id: gymId,
+    name: clampString(gymInput.name, 120),
+    governorateId: clampString(gymInput.governorateId, 40),
+    governorateAr: clampString(gymInput.governorateAr, 60),
+    governorateEn: clampString(gymInput.governorateEn, 60),
+    district: clampString(gymInput.district, 100),
+    address: clampString(gymInput.address, 240),
+    latitude: lat,
+    longitude: lng,
+    coachId: cleanCoachId,
+    coachName: cleanCoachName,
+    ...(cleanCoachUsername && isValidCoachUsernameFormat(cleanCoachUsername)
+      ? { coachUsername: cleanCoachUsername }
+      : {}),
+    coachSpecialty: clampString(gymInput.coachSpecialty, 160),
+    coachExperience: clampString(gymInput.coachExperience, 80),
+    coachBio: clampString(gymInput.coachBio, 600),
+    workingHours: clampString(gymInput.workingHours, 120),
+    isActive: Boolean(gymInput.isActive),
+  };
+
+  const contactPayload: Omit<SupportedGymContact, 'createdAt' | 'updatedAt'> = {
+    gymId,
+    coachId: cleanCoachId,
+    coachPhone: clampString(contactInput.coachPhone, 40),
+    coachEmail: clampString(contactInput.coachEmail, 254),
+    isActive: Boolean(gymInput.isActive),
+  };
+
+  if (isLocalDeviceModeEnabled()) {
+    localUpsertCollectionItem('supportedGyms', 'id', gymPayload as unknown as Record<string, unknown>);
+    localUpsertCollectionItem('supportedGymContacts', 'gymId', contactPayload as unknown as Record<string, unknown>);
+    return gymId;
+  }
+
+  const gymRef = doc(db, 'supportedGyms', gymId);
+  const contactRef = doc(db, 'supportedGymContacts', gymId);
+  const batch = writeBatch(db);
+  if (isExisting) {
+    batch.update(gymRef, { ...gymPayload, updatedAt: serverTimestamp() });
+    const contactSnap = await getDoc(contactRef);
+    if (contactSnap.exists()) {
+      batch.update(contactRef, { ...contactPayload, updatedAt: serverTimestamp() });
+    } else {
+      batch.set(contactRef, { ...contactPayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    }
+  } else {
+    batch.set(gymRef, { ...gymPayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    batch.set(contactRef, { ...contactPayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  }
+  try {
+    await batch.commit();
+    return gymId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `supportedGyms/${gymId}`);
+  }
+}
+
+export async function deleteSupportedGym(gymId: string): Promise<void> {
+  if (isLocalDeviceModeEnabled()) {
+    localDeleteCollectionItem('supportedGyms', 'id', gymId);
+    localDeleteCollectionItem('supportedGymContacts', 'gymId', gymId);
+    return;
+  }
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'supportedGyms', gymId));
+    batch.delete(doc(db, 'supportedGymContacts', gymId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `supportedGyms/${gymId}`);
+  }
+}
+
+export function subscribeAthleteJoinRequests(
+  athleteUid: string,
+  cb: (reqs: CoachJoinRequest[]) => void
+): Unsubscribe {
+  if (!athleteUid) {
+    cb([]);
+    return () => {};
+  }
+  if (isLocalDeviceUid(athleteUid) || isLocalDeviceModeEnabled()) {
+    return localSubscribeCollection<CoachJoinRequest>(
+      'coachJoinRequests',
+      cb,
+      (r) => r.athleteUid === athleteUid
+    );
+  }
+  const q = query(collection(db, 'coachJoinRequests'), where('athleteUid', '==', athleteUid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as CoachJoinRequest);
+      items.sort((a, b) => (b.requestedAtIso || '').localeCompare(a.requestedAtIso || ''));
+      cb(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'coachJoinRequests')
+  );
+}
+
+export function subscribeCoachJoinRequests(
+  coachId: string,
+  cb: (reqs: CoachJoinRequest[]) => void
+): Unsubscribe {
+  if (!coachId) {
+    cb([]);
+    return () => {};
+  }
+  if (isLocalDeviceUid(coachId) || isLocalDeviceModeEnabled()) {
+    return localSubscribeCollection<CoachJoinRequest>(
+      'coachJoinRequests',
+      cb,
+      (r) => r.coachId === coachId
+    );
+  }
+  const q = query(collection(db, 'coachJoinRequests'), where('coachId', '==', coachId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as CoachJoinRequest);
+      items.sort((a, b) => (b.requestedAtIso || '').localeCompare(a.requestedAtIso || ''));
+      cb(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'coachJoinRequests')
+  );
+}
+
+export function subscribeAllJoinRequestsForDeveloper(
+  cb: (reqs: CoachJoinRequest[]) => void
+): Unsubscribe {
+  if (isLocalDeviceModeEnabled()) {
+    return localSubscribeCollection<CoachJoinRequest>('coachJoinRequests', cb);
+  }
+  return onSnapshot(
+    collection(db, 'coachJoinRequests'),
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as CoachJoinRequest);
+      items.sort((a, b) => (b.requestedAtIso || '').localeCompare(a.requestedAtIso || ''));
+      cb(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'coachJoinRequests')
+  );
+}
+
+export async function sendCoachJoinRequest(params: {
+  gym?: SupportedGym;
+  coachEntry?: CoachUsernameDirectoryEntry;
+  contact?: SupportedGymContact;
+  athleteUid: string;
+  athleteName: string;
+  athleteEmail: string;
+  note?: string;
+}): Promise<CoachJoinRequest> {
+  const { gym, coachEntry, contact, athleteUid, athleteName, athleteEmail, note } = params;
+  const targetCoachId = gym?.coachId || coachEntry?.coachId || '';
+  if (!targetCoachId) {
+    throw new Error('Missing coach or gym target');
+  }
+  if (targetCoachId === athleteUid) {
+    throw new Error('Cannot send join request to your own coach account');
+  }
+
+  const targetGymId =
+    gym?.id || `COACH_${targetCoachId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)}`;
+  const targetGymName =
+    gym?.name || coachEntry?.gymName || coachEntry?.coachName || 'Coach Workspace';
+  const targetGovId = gym?.governorateId || coachEntry?.governorateId || 'baghdad';
+  const targetGovAr = gym?.governorateAr || coachEntry?.governorateAr || 'العراق';
+  const targetGovEn = gym?.governorateEn || coachEntry?.governorateEn || 'Iraq';
+  const targetCoachName = gym?.coachName || coachEntry?.coachName || 'Coach';
+  const targetCoachUsername = normalizeCoachUsername(
+    coachEntry?.username || gym?.coachUsername || ''
+  );
+
+  const safeGym = targetGymId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  const safeAth = athleteUid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  const reqId = `REQ_${safeGym}_${safeAth}`.slice(0, 120);
+  const nowIso = new Date().toISOString();
+
+  const requestObj: CoachJoinRequest = {
+    id: reqId,
+    gymId: targetGymId,
+    gymName: clampString(targetGymName, 120),
+    governorateId: clampString(targetGovId, 40),
+    governorateAr: clampString(targetGovAr, 60),
+    governorateEn: clampString(targetGovEn, 60),
+    coachId: targetCoachId,
+    coachName: clampString(targetCoachName, 100),
+    ...(targetCoachUsername && isValidCoachUsernameFormat(targetCoachUsername)
+      ? { coachUsername: targetCoachUsername }
+      : {}),
+    coachSpecialty: clampString(gym?.coachSpecialty || coachEntry?.coachSpecialty, 160),
+    coachExperience: clampString(gym?.coachExperience || coachEntry?.coachExperience, 80),
+    coachBio: clampString(gym?.coachBio || coachEntry?.coachBio, 600),
+    coachPhone: clampString(contact?.coachPhone, 40),
+    coachEmail: clampString(contact?.coachEmail, 254),
+    athleteUid,
+    athleteName: clampString(athleteName, 100) || 'Athlete',
+    athleteEmail: clampString(athleteEmail, 254) || 'athlete@form.iq',
+    note: clampString(note, 400),
+    membershipScope: 'course_and_personal_only',
+    status: 'pending',
+    requestedAtIso: nowIso,
+  };
+
+  if (isLocalDeviceUid(athleteUid) || isLocalDeviceModeEnabled()) {
+    localUpsertCollectionItem('coachJoinRequests', 'id', requestObj as unknown as Record<string, unknown>);
+    return requestObj;
+  }
+
+  const refDoc = doc(db, 'coachJoinRequests', reqId);
+  const path = `coachJoinRequests/${reqId}`;
+  try {
+    const existingSnap = await getDoc(refDoc);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as CoachJoinRequest;
+      if (existingData.status === 'pending') {
+        return existingData;
+      }
+      if (existingData.status === 'rejected' || existingData.status === 'cancelled') {
+        await updateDoc(refDoc, {
+          athleteName: requestObj.athleteName,
+          athleteEmail: requestObj.athleteEmail,
+          note: requestObj.note ?? '',
+          status: 'pending',
+          requestedAtIso: nowIso,
+          respondedAtIso: '',
+          updatedAt: serverTimestamp(),
+        });
+        return requestObj;
+      }
+      await deleteDoc(refDoc);
+    }
+
+    await setDoc(refDoc, {
+      ...requestObj,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return requestObj;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function cancelCoachJoinRequest(requestId: string): Promise<void> {
+  if (isLocalDeviceModeEnabled()) {
+    localPatchCollectionItem('coachJoinRequests', 'id', requestId, { status: 'cancelled' });
+    return;
+  }
+  try {
+    await updateDoc(doc(db, 'coachJoinRequests', requestId), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `coachJoinRequests/${requestId}`);
+  }
+}
+
+export async function respondToCoachJoinRequest(
+  req: CoachJoinRequest,
+  decision: 'accepted' | 'rejected'
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  if (isLocalDeviceUid(req.coachId) || isLocalDeviceModeEnabled()) {
+    localPatchCollectionItem('coachJoinRequests', 'id', req.id, {
+      status: decision,
+      respondedAtIso: nowIso,
+    });
+    if (decision === 'accepted') {
+      const linkId = `LINK_${req.coachId.slice(0, 16)}_${req.athleteUid.slice(0, 16)}`;
+      localUpsertCollectionItem('coachingLinks', 'id', {
+        id: linkId,
+        coachId: req.coachId,
+        coachName: req.coachName,
+        ...(req.coachUsername ? { coachUsername: req.coachUsername } : {}),
+        athleteUid: req.athleteUid,
+        athleteName: req.athleteName,
+        athleteEmail: req.athleteEmail,
+        gymId: req.gymId,
+        gymName: req.gymName,
+        governorate: req.governorateAr,
+        requestedAtIso: req.requestedAtIso,
+        joinedAtIso: nowIso,
+        inviteCode: `JOIN-${req.gymId.slice(0, 8)}`.toUpperCase(),
+        status: 'active',
+        weeklyTarget: 4,
+        completedSessionsCount: 0,
+        needsAttention: false,
+      });
+    }
+    return;
+  }
+
+  const reqRef = doc(db, 'coachJoinRequests', req.id);
+  if (decision === 'rejected') {
+    try {
+      await updateDoc(reqRef, {
+        status: 'rejected',
+        respondedAtIso: nowIso,
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `coachJoinRequests/${req.id}`);
+    }
+  }
+
+  const safeCoachPart = req.coachId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36);
+  const safeAthPart = req.athleteUid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36);
+  const linkId = `LINK_${safeCoachPart}_${safeAthPart}`.slice(0, 120);
+  const linkRef = doc(db, 'coachingLinks', linkId);
+  const inviteCode = `JOIN-${req.gymId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16)}`.toUpperCase().slice(0, 32);
+
+  try {
+    const existingLinkSnap = await getDoc(linkRef);
+    const batch = writeBatch(db);
+    batch.update(reqRef, {
+      status: 'accepted',
+      respondedAtIso: nowIso,
+      updatedAt: serverTimestamp(),
+    });
+
+    const cleanCoachUsername = normalizeCoachUsername(req.coachUsername || '');
+    const usernamePatch =
+      cleanCoachUsername && isValidCoachUsernameFormat(cleanCoachUsername)
+        ? { coachUsername: cleanCoachUsername }
+        : {};
+
+    if (existingLinkSnap.exists()) {
+      batch.update(linkRef, {
+        ...usernamePatch,
+        athleteName: clampString(req.athleteName, 100) || 'Athlete',
+        athleteEmail: clampString(req.athleteEmail, 254),
+        gymId: clampString(req.gymId, 128),
+        gymName: clampString(req.gymName, 120),
+        governorate: clampString(req.governorateAr, 80),
+        requestedAtIso: clampString(req.requestedAtIso, 40),
+        joinedAtIso: nowIso,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(linkRef, {
+        id: linkId,
+        coachId: req.coachId,
+        coachName: clampString(req.coachName, 100) || 'Coach',
+        ...usernamePatch,
+        athleteUid: req.athleteUid,
+        athleteName: clampString(req.athleteName, 100) || 'Athlete',
+        athleteEmail: clampString(req.athleteEmail, 254),
+        gymId: clampString(req.gymId, 128),
+        gymName: clampString(req.gymName, 120),
+        governorate: clampString(req.governorateAr, 80),
+        requestedAtIso: clampString(req.requestedAtIso, 40),
+        joinedAtIso: nowIso,
+        inviteCode,
+        groupId: '',
+        status: 'active',
+        weeklyTarget: 4,
+        completedSessionsCount: 0,
+        needsAttention: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const msgId = generateSafeId('msg');
+    batch.set(doc(db, 'coachMessages', msgId), {
+      id: msgId,
+      coachId: req.coachId,
+      athleteUid: req.athleteUid,
+      senderId: req.coachId,
+      senderName: clampString(req.coachName, 100) || 'Coach',
+      senderRole: 'coach',
+      type: 'direct',
+      text: `تم قبول طلب اشتراكك في الكورس والمتابعة الشخصية في ${req.gymName}. أهلاً بك!`,
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `coachJoinRequests/${req.id}`);
+  }
+}
+
+export async function linkAthleteToAcceptedCoach(
+  athleteUid: string,
+  coachId: string,
+  coachName: string
+): Promise<void> {
+  if (isLocalDeviceUid(athleteUid) || isLocalDeviceModeEnabled()) {
+    localUpdateProfile({ coachId, coachName: clampString(coachName, 100) });
+    await backfillCoachIdForAthlete(athleteUid, coachId);
+    return;
+  }
+  try {
+    await updateDoc(doc(db, 'users', athleteUid), {
+      coachId,
+      coachName: clampString(coachName, 100) || 'Coach',
+      updatedAt: serverTimestamp(),
+    });
+    await backfillCoachIdForAthlete(athleteUid, coachId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${athleteUid}`);
+  }
+}
+
+export async function touchUserPresence(uid: string, email?: string | null): Promise<void> {
+  if (!uid || isLocalDeviceUid(uid) || isLocalDeviceModeEnabled()) return;
+  try {
+    const cleanEmail = clampString(email || '', 254);
+    await updateDoc(doc(db, 'users', uid), {
+      lastActiveAtIso: new Date().toISOString(),
+      ...(cleanEmail ? { email: cleanEmail } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking heartbeat
+  }
+}
+
+export function subscribeAllUsersForDeveloper(
+  cb: (users: UserProfile[]) => void
+): Unsubscribe {
+  if (isLocalDeviceModeEnabled()) {
+    return localSubscribeProfile((p) => cb(p ? [p] : []));
+  }
+  return onSnapshot(
+    collection(db, 'users'),
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as UserProfile);
+      items.sort((a, b) => (b.lastActiveAtIso || '').localeCompare(a.lastActiveAtIso || ''));
+      cb(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'users')
+  );
+}
+
+export function subscribeAllGymSubscriptionsForDeveloper(
+  cb: (subs: GymSubscriptionRecord[]) => void
+): Unsubscribe {
+  if (isLocalDeviceModeEnabled()) {
+    return localSubscribeCollection<GymSubscriptionRecord>('gymSubscriptions', cb, undefined, 'endDate', 'asc');
+  }
+  return onSnapshot(
+    collection(db, 'gymSubscriptions'),
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as GymSubscriptionRecord);
+      items.sort((a, b) => (a.endDate || '').localeCompare(b.endDate || ''));
+      cb(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'gymSubscriptions')
+  );
+}
+
+export async function developerSetCoachBanStatus(
+  targetUid: string,
+  banned: boolean,
+  reason = ''
+): Promise<void> {
+  if (!targetUid) return;
+  if (isLocalDeviceUid(targetUid) || isLocalDeviceModeEnabled()) {
+    localUpdateProfile({
+      accountStatus: banned ? 'banned' : 'active',
+      banReason: banned ? clampString(reason, 400) : '',
+      bannedAtIso: banned ? new Date().toISOString() : '',
+    });
+    return;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', targetUid), {
+      accountStatus: banned ? 'banned' : 'active',
+      banReason: banned ? clampString(reason, 400) : '',
+      bannedAtIso: banned ? new Date().toISOString() : '',
+      updatedAt: serverTimestamp(),
+    });
+
+    const [codesSnap, usernamesSnap, gymsSnap, contactsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'coachCodes'), where('coachId', '==', targetUid))),
+      getDocs(query(collection(db, 'coachUsernames'), where('coachId', '==', targetUid))),
+      getDocs(query(collection(db, 'supportedGyms'), where('coachId', '==', targetUid))),
+      getDocs(query(collection(db, 'supportedGymContacts'), where('coachId', '==', targetUid))),
+    ]);
+
+    const nextActive = !banned;
+    codesSnap.docs.forEach((d) => {
+      batch.update(d.ref, { isActive: nextActive, updatedAt: serverTimestamp() });
+    });
+    usernamesSnap.docs.forEach((d) => {
+      batch.update(d.ref, { isActive: nextActive, updatedAt: serverTimestamp() });
+    });
+    gymsSnap.docs.forEach((d) => {
+      batch.update(d.ref, { isActive: nextActive, updatedAt: serverTimestamp() });
+    });
+    contactsSnap.docs.forEach((d) => {
+      batch.update(d.ref, { isActive: nextActive, updatedAt: serverTimestamp() });
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
+  }
+}
+
+export async function developerRenewCoachSubscription(
+  targetUid: string,
+  params: {
+    status: 'active' | 'expired' | 'suspended';
+    endsAt: string;
+    planLabel: string;
+    notes?: string;
+  }
+): Promise<void> {
+  if (!targetUid) return;
+  const nowIso = new Date().toISOString();
+  if (isLocalDeviceUid(targetUid) || isLocalDeviceModeEnabled()) {
+    localUpdateProfile({
+      coachSubscriptionStatus: params.status,
+      coachSubscriptionEndsAt: clampString(params.endsAt, 40),
+      coachSubscriptionPlan: clampString(params.planLabel, 80),
+      coachSubscriptionNotes: clampString(params.notes, 400),
+      coachSubscriptionUpdatedAt: nowIso,
+    });
+    return;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', targetUid), {
+      coachSubscriptionStatus: params.status,
+      coachSubscriptionEndsAt: clampString(params.endsAt, 40),
+      coachSubscriptionPlan: clampString(params.planLabel, 80),
+      coachSubscriptionNotes: clampString(params.notes, 400),
+      coachSubscriptionUpdatedAt: nowIso,
+      updatedAt: serverTimestamp(),
+    });
+
+    const codesSnap = await getDocs(query(collection(db, 'coachCodes'), where('coachId', '==', targetUid)));
+    const usernamesSnap = await getDocs(query(collection(db, 'coachUsernames'), where('coachId', '==', targetUid)));
+    const nextActive = params.status === 'active';
+    codesSnap.docs.forEach((d) => {
+      batch.update(d.ref, { isActive: nextActive, updatedAt: serverTimestamp() });
+    });
+    usernamesSnap.docs.forEach((d) => {
+      batch.update(d.ref, { isActive: nextActive, updatedAt: serverTimestamp() });
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
+  }
+}

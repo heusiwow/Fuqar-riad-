@@ -405,10 +405,19 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
+    if (!link.athleteUid || link.status !== 'active') {
+      showToast(
+        isAr
+          ? 'لا يمكن إرسال الكورس قبل أن يقبل المتدرب الدعوة ويربط حسابه الفعلي.'
+          : 'Cannot send a course until the trainee accepts the invite and links their account.',
+        'error'
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const coachDisplayName = profile?.displayName || (isAr ? 'الكابتن' : 'Coach');
-      const targetAthleteUid = link.athleteUid || '';
+      const targetAthleteUid = link.athleteUid;
 
       if (sourceTab === 'custom') {
         const activeTrainingDays = days.filter((d) => !d.isRestDay && d.exercises.length > 0);
@@ -647,11 +656,11 @@ export const CustomCourseModal: React.FC<CustomCourseModalProps> = ({
               {t.apex.coachCustomCourseTitle}: {link.athleteName}
             </h3>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
-              {link.athleteUid
+              {link.athleteUid && link.status === 'active'
                 ? t.apex.coachCustomCourseSubtitle
                 : isAr
-                  ? 'يمكنك تجهيز الكورس الآن وحفظه للاعب، وسيتفعل تلقائياً عند ربط حسابه.'
-                  : 'You can build and save the course now; it will activate once the athlete links.'}
+                  ? 'هذه البطاقة بانتظار قبول المتدرب للدعوة. يجب ارتباط حسابه أولاً ليتم استلام الكورس.'
+                  : 'This invite is pending acceptance. The trainee must link their account before receiving a course.'}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">

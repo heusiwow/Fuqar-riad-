@@ -427,15 +427,41 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
       <div className="w-full max-w-4xl bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none max-h-[92vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-0.5">
             <h3 className="text-lg font-bold truncate">{link.athleteName}</h3>
-            <p className="text-xs font-mono text-neutral-500">
-              {link.inviteCode} ·{' '}
-              {link.status === 'active'
-                ? t.apex.statusActive
-                : link.status === 'archived'
-                  ? t.apex.statusArchived
-                  : t.apex.statusPending}
+            <p className="text-xs font-mono text-neutral-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>{link.inviteCode}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {link.status === 'active'
+                  ? t.apex.statusActive
+                  : link.status === 'archived'
+                    ? t.apex.statusArchived
+                    : t.apex.statusPending}
+              </span>
+              {link.athleteEmail && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span dir="ltr">{link.athleteEmail}</span>
+                </>
+              )}
+              {link.gymName && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-sans">{link.gymName}</span>
+                </>
+              )}
+              {link.joinedAtIso && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-sans">
+                    {new Date(link.joinedAtIso).toLocaleString(
+                      language === 'ar' ? 'ar-IQ' : 'en-US',
+                      { dateStyle: 'medium', timeStyle: 'short' }
+                    )}
+                  </span>
+                </>
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

@@ -66,6 +66,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>FORM uses the camera to scan coach QR codes and supplement barcodes.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FORM uses your location to find nearby supported gyms and coaches in Iraq.</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

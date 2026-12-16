@@ -216,8 +216,8 @@ export const SupplementBarcodeScannerModal: React.FC<SupplementBarcodeScannerMod
               </h3>
               <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
                 {isAr
-                  ? 'وجّه الكاميرا نحو باركود العلبة لتسجيله وإدخال العدد مباشرة'
-                  : 'Point camera at the product barcode to log and set quantity'}
+                  ? 'امسح باركود العلبة أو اكتب الرقم التسلسلي لجلب صورة المنتج ومعلوماته وتحديد السعر'
+                  : 'Scan product barcode or type serial number to fetch its photo & info and set price'}
               </p>
             </div>
           </div>
@@ -313,7 +313,7 @@ export const SupplementBarcodeScannerModal: React.FC<SupplementBarcodeScannerMod
             type="text"
             value={manualBarcode}
             onChange={(e) => setManualBarcode(e.target.value)}
-            placeholder={isAr ? 'أو اكتب رقم الباركود يدوياً...' : 'Or type barcode number...'}
+            placeholder={isAr ? 'أو اكتب الرقم التسلسلي / الباركود...' : 'Or type serial / barcode...'}
             className="flex-1 min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
           />
           <button
@@ -321,7 +321,7 @@ export const SupplementBarcodeScannerModal: React.FC<SupplementBarcodeScannerMod
             disabled={!manualBarcode.trim()}
             className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
           >
-            {isAr ? 'متابعة' : 'Use'}
+            {isAr ? 'جلب المنتج' : 'Lookup'}
           </button>
         </form>
       </div>

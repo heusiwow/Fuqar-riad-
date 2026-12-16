@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   Edit3,
+  Loader2,
   Lock,
   Minus,
   Package,
@@ -25,6 +27,7 @@ import {
   upsertGymSupplementItem,
 } from '../../services/firestoreService';
 import { GymSupplementItem, SupplementCategory } from '../../types/ironlog';
+import { getApiUrl } from '../../utils/apiUrl';
 import { formatAppError } from '../../utils/errorMessages';
 import { parseNormalizedNumber } from '../../utils/numbers';
 import { QrScannerModal } from '../common/QrScannerModal';
@@ -37,6 +40,9 @@ interface SupplementFormState {
   category: SupplementCategory;
   brand: string;
   sizeLabel: string;
+  imageUrl: string;
+  servingSize: string;
+  nutritionSummary: string;
   price: string;
   quantity: string;
   notes: string;
@@ -48,10 +54,19 @@ const EMPTY_FORM: SupplementFormState = {
   category: 'protein',
   brand: '',
   sizeLabel: '',
+  imageUrl: '',
+  servingSize: '',
+  nutritionSummary: '',
   price: '',
   quantity: '1',
   notes: '',
 };
+
+interface BarcodeLookupFeedback {
+  found: boolean;
+  source?: string;
+  barcode: string;
+}
 
 export const SupplementsStoreView: React.FC = () => {
   const {
@@ -79,9 +94,14 @@ export const SupplementsStoreView: React.FC = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [formState, setFormState] = useState<SupplementFormState>(EMPTY_FORM);
   const [scanBanner, setScanBanner] = useState<'matched' | 'new' | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupFeedback, setLookupFeedback] = useState<BarcodeLookupFeedback | null>(null);
+  const [lookupImageError, setLookupImageError] = useState(false);
+  const [failedCardImages, setFailedCardImages] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [confirmDeleteItemId, setConfirmDeleteItemId] = useState<string | null>(null);
+  const priceInputRef = useRef<HTMLInputElement | null>(null);
 
   const hasAccess = isCoach || Boolean(athleteCoachLink?.coachId && profile?.coachId);
   const ownerCoachId = isCoach ? firebaseUser?.uid || '' : athleteCoachLink?.coachId || '';
@@ -144,8 +164,76 @@ export const SupplementsStoreView: React.FC = () => {
     currency,
   };
 
+  const lookupBarcodeProduct = async (rawCode: string, preserveExistingFields = false) => {
+    const cleaned = rawCode.trim();
+    if (!cleaned || !/^[a-zA-Z0-9\-_]{3,64}$/.test(cleaned)) {
+      setLookupFeedback({ found: false, barcode: cleaned });
+      return;
+    }
+
+    setLookupLoading(true);
+    setLookupFeedback(null);
+    setLookupImageError(false);
+
+    try {
+      const resp = await fetch(getApiUrl(`/api/supplements/barcode/${encodeURIComponent(cleaned)}`));
+      if (!resp.ok) {
+        setLookupFeedback({ found: false, barcode: cleaned });
+        return;
+      }
+      const data = (await resp.json()) as {
+        found?: boolean;
+        source?: string;
+        barcode?: string;
+        product?: {
+          name?: string;
+          brand?: string;
+          category?: SupplementCategory;
+          sizeLabel?: string;
+          imageUrl?: string;
+          servingSize?: string;
+          nutritionSummary?: string;
+          notes?: string;
+        };
+      };
+
+      if (!data.found || !data.product) {
+        setLookupFeedback({ found: false, barcode: cleaned });
+        return;
+      }
+
+      const p = data.product;
+      setFormState((prev) => ({
+        ...prev,
+        barcode: cleaned,
+        name: preserveExistingFields && prev.name ? prev.name : p.name || prev.name,
+        brand: preserveExistingFields && prev.brand ? prev.brand : p.brand || prev.brand,
+        category:
+          preserveExistingFields && prev.id
+            ? prev.category
+            : p.category || prev.category,
+        sizeLabel:
+          preserveExistingFields && prev.sizeLabel ? prev.sizeLabel : p.sizeLabel || prev.sizeLabel,
+        imageUrl: p.imageUrl || prev.imageUrl,
+        servingSize: p.servingSize || prev.servingSize,
+        nutritionSummary: p.nutritionSummary || prev.nutritionSummary,
+        notes: preserveExistingFields && prev.notes ? prev.notes : p.notes || prev.notes,
+      }));
+      setLookupFeedback({ found: true, source: data.source, barcode: cleaned });
+      window.setTimeout(() => {
+        priceInputRef.current?.focus();
+      }, 90);
+    } catch {
+      setLookupFeedback({ found: false, barcode: cleaned });
+    } finally {
+      setLookupLoading(false);
+    }
+  };
+
   const openAddManual = () => {
     setScanBanner(null);
+    setLookupFeedback(null);
+    setLookupImageError(false);
     setFormState({
       ...EMPTY_FORM,
       barcode: generateSafeId('BC').toUpperCase(),
@@ -155,6 +243,8 @@ export const SupplementsStoreView: React.FC = () => {
 
   const openEditItem = (item: GymSupplementItem) => {
     setScanBanner(null);
+    setLookupFeedback(null);
+    setLookupImageError(false);
     setFormState({
       id: item.id,
       barcode: item.barcode,
@@ -162,6 +252,9 @@ export const SupplementsStoreView: React.FC = () => {
       category: item.category,
       brand: item.brand || '',
       sizeLabel: item.sizeLabel || '',
+      imageUrl: item.imageUrl || '',
+      servingSize: item.servingSize || '',
+      nutritionSummary: item.nutritionSummary || '',
       price: item.price !== undefined ? String(item.price) : '',
       quantity: String(item.quantity ?? 0),
       notes: item.notes || '',
@@ -176,6 +269,9 @@ export const SupplementsStoreView: React.FC = () => {
       (i) => i.barcode.trim().toLowerCase() === normalized.toLowerCase()
     );
 
+    setLookupFeedback(null);
+    setLookupImageError(false);
+
     if (existing) {
       setScanBanner('matched');
       setFormState({
@@ -185,10 +281,17 @@ export const SupplementsStoreView: React.FC = () => {
         category: existing.category,
         brand: existing.brand || '',
         sizeLabel: existing.sizeLabel || '',
+        imageUrl: existing.imageUrl || '',
+        servingSize: existing.servingSize || '',
+        nutritionSummary: existing.nutritionSummary || '',
         price: existing.price !== undefined ? String(existing.price) : '',
         quantity: String(existing.quantity ?? 0),
         notes: existing.notes || '',
       });
+      setFormOpen(true);
+      if (!existing.imageUrl || !existing.nutritionSummary) {
+        void lookupBarcodeProduct(normalized, true);
+      }
     } else {
       setScanBanner('new');
       setFormState({
@@ -197,8 +300,9 @@ export const SupplementsStoreView: React.FC = () => {
         category: selectedCategory !== 'all' ? selectedCategory : 'protein',
         quantity: '1',
       });
+      setFormOpen(true);
+      void lookupBarcodeProduct(normalized, false);
     }
-    setFormOpen(true);
   };
 
   const handleSaveItem = async (scanNextAfterSave: boolean) => {
@@ -227,6 +331,11 @@ export const SupplementsStoreView: React.FC = () => {
           category: formState.category,
           brand: formState.brand.trim(),
           sizeLabel: formState.sizeLabel.trim(),
+          ...(formState.imageUrl.trim() ? { imageUrl: formState.imageUrl.trim() } : {}),
+          ...(formState.servingSize.trim() ? { servingSize: formState.servingSize.trim() } : {}),
+          ...(formState.nutritionSummary.trim()
+            ? { nutritionSummary: formState.nutritionSummary.trim() }
+            : {}),
           ...(parsedPrice !== undefined ? { price: parsedPrice } : {}),
           quantity: parsedQty,
           notes: formState.notes.trim(),
@@ -485,14 +594,46 @@ export const SupplementsStoreView: React.FC = () => {
                     </span>
                   </div>
 
-                  <div>
-                    <h2 className="text-base font-bold leading-snug">{item.name}</h2>
-                    {(item.brand || item.sizeLabel) && (
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        {[item.brand, item.sizeLabel].filter(Boolean).join(' · ')}
-                      </p>
+                  <div className="flex items-start gap-3">
+                    {item.imageUrl && !failedCardImages[item.id] ? (
+                      <div className="w-16 h-16 rounded-xl bg-white border border-neutral-200/80 dark:border-white/[0.08] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedCardImages((prev) => ({ ...prev, [item.id]: true }))
+                          }
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200/70 dark:border-white/[0.06] flex items-center justify-center text-emerald-500/70 shrink-0">
+                        <Package className="w-6 h-6" />
+                      </div>
                     )}
+
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-base font-bold leading-snug">{item.name}</h2>
+                      {(item.brand || item.sizeLabel) && (
+                        <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          {[item.brand, item.sizeLabel].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
+                      {item.servingSize && (
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          {isAr ? 'حجم الحصة: ' : 'Serving: '}
+                          {item.servingSize}
+                        </p>
+                      )}
+                    </div>
                   </div>
+
+                  {item.nutritionSummary && (
+                    <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-500/8 border border-emerald-500/20 rounded-xl px-3 py-1.5 leading-relaxed">
+                      {item.nutritionSummary}
+                    </p>
+                  )}
 
                   {item.notes && (
                     <p className="text-xs text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-[#0F0F11] rounded-xl px-3 py-2 leading-relaxed">
@@ -631,13 +772,27 @@ export const SupplementsStoreView: React.FC = () => {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold mb-1">{ts.barcodeLabel}</label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
                     value={formState.barcode}
                     onChange={(e) => setFormState((s) => ({ ...s, barcode: e.target.value }))}
-                    className="flex-1 min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
+                    placeholder={isAr ? 'الرقم التسلسلي أو الباركود...' : 'Barcode or serial number...'}
+                    className="flex-1 min-w-[160px] min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-xs"
                   />
+                  <button
+                    type="button"
+                    disabled={lookupLoading || !formState.barcode.trim()}
+                    onClick={() => void lookupBarcodeProduct(formState.barcode, false)}
+                    className="min-h-[42px] px-3 rounded-xl bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    {lookupLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Search className="w-3.5 h-3.5" />
+                    )}
+                    {isAr ? 'جلب المعلومات' : 'Lookup Info'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -652,12 +807,89 @@ export const SupplementsStoreView: React.FC = () => {
                 </div>
               </div>
 
+              {lookupLoading && (
+                <div className="p-3.5 rounded-xl bg-emerald-500/8 border border-emerald-500/25 flex items-center gap-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>
+                    {isAr
+                      ? 'جاري جلب صورة المنتج ومعلوماته الغذائية من قاعدة البيانات...'
+                      : 'Fetching product photo and nutrition info...'}
+                  </span>
+                </div>
+              )}
+
+              {!lookupLoading && (formState.imageUrl || formState.nutritionSummary || formState.servingSize || lookupFeedback) && (
+                <div
+                  className={`p-3.5 rounded-xl border space-y-2 ${
+                    lookupFeedback && !lookupFeedback.found && !formState.imageUrl
+                      ? 'bg-amber-500/8 border-amber-500/30'
+                      : 'bg-neutral-50 dark:bg-[#0F0F11] border-neutral-200 dark:border-neutral-800'
+                  }`}
+                >
+                  {lookupFeedback && !lookupFeedback.found && !formState.imageUrl ? (
+                    <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>
+                        {isAr
+                          ? `لم يُعثر على سجل أونلاين للرقم (${lookupFeedback.barcode}). يمكنك كتابة اسم المنتج والسعر يدوياً بالأسفل.`
+                          : `No online catalog match for (${lookupFeedback.barcode}). Enter product details & price manually below.`}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-3">
+                      {formState.imageUrl && !lookupImageError ? (
+                        <div className="w-20 h-20 rounded-xl bg-white border border-neutral-200 p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
+                          <img
+                            src={formState.imageUrl}
+                            alt={formState.name || 'Product'}
+                            referrerPolicy="no-referrer"
+                            onError={() => setLookupImageError(true)}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-16 h-16 rounded-xl bg-neutral-100 dark:bg-[#17171A] border border-neutral-200 dark:border-neutral-800 flex items-center justify-center text-emerald-500/70 shrink-0">
+                          <Package className="w-6 h-6" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1 text-xs">
+                        <p className="font-bold text-sm truncate">
+                          {formState.name || (isAr ? 'تم التعرف على المنتج' : 'Product Matched')}
+                        </p>
+                        {(formState.brand || formState.sizeLabel || formState.servingSize) && (
+                          <p className="text-neutral-500 dark:text-neutral-400">
+                            {[
+                              formState.brand,
+                              formState.sizeLabel,
+                              formState.servingSize
+                                ? `${isAr ? 'الحصة:' : 'Serving:'} ${formState.servingSize}`
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
+                        {formState.nutritionSummary && (
+                          <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            {formState.nutritionSummary}
+                          </p>
+                        )}
+                        <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                          {isAr
+                            ? 'تم جلب المعلومات — أدخل السعر المناسب للقاعة بالأسفل'
+                            : 'Info loaded — set the gym price below'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold mb-1">{ts.nameLabel} *</label>
                   <input
                     type="text"
-                    autoFocus={!formState.name}
                     value={formState.name}
                     onChange={(e) => setFormState((s) => ({ ...s, name: e.target.value }))}
                     placeholder={ts.namePlaceholder}
@@ -697,17 +929,21 @@ export const SupplementsStoreView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    {ts.priceLabel} ({currency}) <span className="text-neutral-400">({t.common.optional})</span>
+                  <label className="block text-xs font-semibold mb-1 text-emerald-700 dark:text-emerald-300">
+                    {ts.priceLabel} ({currency}){' '}
+                    <span className="text-[11px] font-medium">
+                      — {isAr ? 'يحدده الكابتن' : 'Set by Coach'}
+                    </span>
                   </label>
                   <input
+                    ref={priceInputRef}
                     type="number"
                     min={0}
                     max={100000000}
                     value={formState.price}
                     onChange={(e) => setFormState((s) => ({ ...s, price: e.target.value }))}
-                    placeholder="0"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 font-mono text-sm"
+                    placeholder={isAr ? 'اكتب السعر بالدينار...' : 'Enter price...'}
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-emerald-500/6 dark:bg-emerald-500/10 border border-emerald-500/45 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                   />
                 </div>
               </div>
