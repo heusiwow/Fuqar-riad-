@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   UserPlus,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CoachPermissionMode, CoachPermissions } from '../../types/ironlog';
@@ -50,8 +51,8 @@ export const CoachPermissionsPanel: React.FC<CoachPermissionsPanelProps> = ({
       id: 'coach_owner',
       title: isAr ? 'مدرب + مشرف قاعة' : 'Coach & Hall Supervisor',
       desc: isAr
-        ? 'صلاحية كاملة تشمل اللاعبين، الكورسات، إدارة فريق المدربين، التعميمات والباركود.'
-        : 'Full coaching access including athletes, custom courses, staff team, broadcasts & QR.',
+        ? 'صلاحية كاملة تشمل اللاعبين، الكورسات، اشتراكات القاعة، إدارة فريق المدربين، التعميمات والباركود.'
+        : 'Full coaching access including athletes, custom courses, gym subscriptions, staff team, broadcasts & QR.',
       icon: Building2,
     },
     {
@@ -85,6 +86,14 @@ export const CoachPermissionsPanel: React.FC<CoachPermissionsPanelProps> = ({
         ? 'بناء الجداول الأسبوعية وإرسال الكورسات وتعديلها للاعبين.'
         : 'Build weekly split programs and assign/edit courses for athletes.',
       icon: Dumbbell,
+    },
+    {
+      key: 'manageFinance',
+      label: isAr ? 'حسابات واشتراكات القاعة' : 'Gym Accounts & Subscriptions',
+      desc: isAr
+        ? 'تسجيل اللاعبين في القاعة، تثبيت الفئات والأسعار بالدينار، وتجديد اشتراكات القاعة.'
+        : 'Register gym members, set fixed IQD categories, and manage gym subscriptions.',
+      icon: Wallet,
     },
     {
       key: 'manageTeam',

@@ -1294,19 +1294,19 @@ export const GymAdminView: React.FC = () => {
             )}
           </section>
 
-          {/* Developer Exclusive Member Subscriptions Ledger */}
+          {/* Developer Overview of Gym Member Subscriptions Ledger */}
           <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl p-5 space-y-4">
             <div>
               <h2 className="text-base font-bold flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-emerald-500" />
                 {isAr
-                  ? `سجل اشتراكات اللاعبين في القاعات (${allMemberSubs.length}) — حصري للمطور`
-                  : `Member Subscriptions Ledger (${allMemberSubs.length}) — Developer Exclusive`}
+                  ? `سجل اشتراكات اللاعبين في القاعات (${allMemberSubs.length})`
+                  : `Gym Member Subscriptions Ledger (${allMemberSubs.length})`}
               </h2>
               <p className="text-xs text-neutral-500 mt-0.5">
                 {isAr
-                  ? 'كل تجديدات الاشتراكات وتحصيل المبالغ تُدار هنا فقط ولا تظهر في واجهة المدرب.'
-                  : 'All subscription renewals and fee records are managed exclusively here and hidden from Coach UI.'}
+                  ? 'متابعة وإدارة اشتراكات لاعبي القاعات، بينما تجديد اشتراك الكابتن بالمنصة يبقى حصرياً عند المطور أعلاه.'
+                  : 'Overview of gym member subscriptions across halls, while Coach platform renewals stay Developer-exclusive above.'}
               </p>
             </div>
 

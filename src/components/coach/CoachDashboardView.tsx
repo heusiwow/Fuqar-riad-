@@ -36,6 +36,7 @@ import {
   Trash2,
   UserPlus,
   Users,
+  Wallet,
   X,
   XCircle,
 } from 'lucide-react';
@@ -70,11 +71,12 @@ import { NumericInput } from '../common/NumericInput';
 import { AthleteProgressModal } from './AthleteProgressModal';
 import { CoachTeamView } from './CoachTeamView';
 import { CustomCourseModal } from './CustomCourseModal';
+import { GymAccountsView } from './GymAccountsView';
 import { PlayerOnboardingMigrationModal } from './PlayerOnboardingMigrationModal';
 import { AthleteBundle, resolveAthleteTodayStatus } from './coachHelpers';
 
 type RosterStatusFilter = 'all' | 'active' | 'pending' | 'attention' | 'archived';
-type CoachConsoleTab = 'roster' | 'team';
+type CoachConsoleTab = 'roster' | 'accounts' | 'team';
 
 export const CoachDashboardView: React.FC = () => {
   const {
@@ -96,6 +98,7 @@ export const CoachDashboardView: React.FC = () => {
     coachAssignments,
     coachMessages,
     coachProfileCode,
+    gymSubscriptions,
     requestedCoachTab,
     clearRequestedCoachTab,
     setActiveSection,
@@ -115,6 +118,7 @@ export const CoachDashboardView: React.FC = () => {
   const allowedTabs = useMemo<CoachConsoleTab[]>(() => {
     const tabs: CoachConsoleTab[] = [];
     if (coachPermissions.manageAthletes || coachPermissions.manageCourses) tabs.push('roster');
+    if (coachPermissions.manageFinance) tabs.push('accounts');
     if (coachPermissions.manageTeam) tabs.push('team');
     return tabs;
   }, [coachPermissions]);
@@ -1041,7 +1045,7 @@ export const CoachDashboardView: React.FC = () => {
                     className="min-h-[40px] px-4.5 rounded-full bg-[#141416] hover:bg-neutral-800 text-[#FAF7F0] dark:bg-[#F5F0E6] dark:hover:bg-white dark:text-[#111113] text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <UserPlus className="w-4 h-4" />
-                    {isAr ? 'دعوة متدرب' : 'Invite Trainee'}
+                    {isAr ? 'تسجيل ودعوة لاعب' : 'Register / Invite Player'}
                   </button>
                 </>
               )}
@@ -1074,6 +1078,23 @@ export const CoachDashboardView: React.FC = () => {
             <Users className="w-4 h-4" />
             <span>{isAr ? 'المتدربون والكورسات' : 'Athletes & Training'}</span>
             <span className="font-mono text-[11px] opacity-85 tabular-nums">({teamStats.total})</span>
+          </button>
+        )}
+        {coachPermissions.manageFinance && (
+          <button
+            type="button"
+            onClick={() => setCoachTab('accounts')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              coachTab === 'accounts'
+                ? 'bg-amber-600 text-white'
+                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            <Wallet className="w-4 h-4" />
+            <span>{isAr ? 'اشتراكات القاعة واللاعبين' : 'Gym Subscriptions'}</span>
+            <span className="font-mono text-[11px] opacity-85 tabular-nums">
+              ({gymSubscriptions.length})
+            </span>
           </button>
         )}
         {coachPermissions.manageTeam && (
@@ -1177,6 +1198,10 @@ export const CoachDashboardView: React.FC = () => {
             </p>
           )}
         </section>
+      ) : coachTab === 'accounts' && coachPermissions.manageFinance ? (
+        <div key="coach-tab-accounts">
+          <GymAccountsView onOpenMigrationModal={(tab) => setMigrationModalTab(tab)} />
+        </div>
       ) : coachTab === 'team' && coachPermissions.manageTeam ? (
         <div key="coach-tab-team">
           <CoachTeamView />

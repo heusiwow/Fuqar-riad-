@@ -1326,7 +1326,7 @@ service cloud.firestore {
       allow delete: if isValidId(coachCode) && (isAdmin() || (isVerifiedUser() && existing().coachId == request.auth.uid));
     }
 
-    // Gym Membership Subscriptions (Developer-exclusive manual renewal & accounting writes)
+    // Gym Membership Subscriptions (Managed by Coach for their own gym + Developer Admin)
     match /gymSubscriptions/{subId} {
       allow get: if isValidId(subId) && isVerifiedUser() && (
         existing().coachId == request.auth.uid ||
@@ -1338,12 +1338,13 @@ service cloud.firestore {
         resource.data.athleteUid == request.auth.uid
       ));
       allow create: if isValidId(subId)
-        && isAdmin()
+        && isVerifiedUser()
         && isValidGymSubscription(incoming(), subId)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isNotBanned() && incoming().coachId == request.auth.uid));
       allow update: if isValidId(subId)
-        && isAdmin()
+        && isVerifiedUser()
         && isValidGymSubscription(incoming(), subId)
         && incoming().id == existing().id
         && incoming().coachId == existing().coachId
@@ -1353,8 +1354,9 @@ service cloud.firestore {
           'athleteUid', 'linkId', 'memberName', 'memberPhone',
           'tierId', 'tierName', 'tierPrice', 'amountPaid', 'currency',
           'paymentStatus', 'startDate', 'endDate', 'status', 'notes', 'updatedAt'
-        ]);
-      allow delete: if isValidId(subId) && isAdmin();
+        ])
+        && (isAdmin() || (isNotBanned() && existing().coachId == request.auth.uid));
+      allow delete: if isValidId(subId) && (isAdmin() || (isNotBanned() && existing().coachId == request.auth.uid));
     }
 
     // Coach Internal Team & Staff Management (1 Supervisor + Coaches/Technicians)

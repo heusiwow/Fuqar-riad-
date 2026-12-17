@@ -14,7 +14,7 @@ export const COACH_OWNER_PRESET: CoachPermissions = {
   mode: 'coach_owner',
   manageAthletes: true,
   manageCourses: true,
-  manageFinance: false,
+  manageFinance: true,
   manageTeam: true,
   manageBroadcasts: true,
   manageQr: true,
@@ -39,11 +39,12 @@ export function resolveCoachPermissions(
   if (!raw) {
     return { ...DEFAULT_COACH_PERMISSIONS };
   }
+  const mode = raw.mode ?? 'coach_owner';
   return {
-    mode: raw.mode ?? 'coach_owner',
+    mode,
     manageAthletes: raw.manageAthletes !== false,
     manageCourses: raw.manageCourses !== false,
-    manageFinance: false,
+    manageFinance: mode === 'coach_owner' ? true : Boolean(raw.manageFinance),
     manageTeam: raw.manageTeam !== false,
     manageBroadcasts: raw.manageBroadcasts !== false,
     manageQr: raw.manageQr !== false,

@@ -179,7 +179,7 @@ interface AppContextValue {
   selectedChatAthleteUid: string | null;
   openCoachChat: (athleteUid: string) => void;
   clearSelectedChatAthlete: () => void;
-  requestedCoachTab: 'roster' | 'team' | null;
+  requestedCoachTab: 'roster' | 'accounts' | 'team' | null;
   clearRequestedCoachTab: () => void;
   pendingJoinCode: string | null;
   clearPendingJoinCode: () => void;
@@ -308,7 +308,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [previewExerciseId, setPreviewExerciseId] = useState<string | null>(null);
   const [selectedHistorySessionId, setSelectedHistorySessionId] = useState<string | null>(null);
   const [selectedChatAthleteUid, setSelectedChatAthleteUid] = useState<string | null>(null);
-  const [requestedCoachTab, setRequestedCoachTab] = useState<'roster' | 'team' | null>(null);
+  const [requestedCoachTab, setRequestedCoachTab] = useState<'roster' | 'accounts' | 'team' | null>(null);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => readInitialJoinCode());
   const roleGuardRef = useRef<{ isCoach: boolean; isAdmin: boolean }>({ isCoach: false, isAdmin: false });
 
@@ -960,6 +960,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.push(subscribeCoachAssignmentsForCoach(uid, setCoachAssignments));
       unsubs.push(subscribeCoachMessages(uid, 'coach', setCoachMessages));
       unsubs.push(subscribeCoachCode(uid, setCoachProfileCode));
+      unsubs.push(subscribeGymSubscriptions(uid, setGymSubscriptions));
       unsubs.push(subscribeCoachJoinRequests(uid, setCoachJoinRequests));
       unsubs.push(subscribeAthleteJoinRequests(uid, setAthleteJoinRequests));
       void ensureOrGetCoachCode(uid, profile.displayName, profile.language).then(setCoachProfileCode).catch(() => {});
