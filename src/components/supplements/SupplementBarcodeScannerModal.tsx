@@ -9,6 +9,7 @@ import {
   describeCameraError,
   listCameraDevices,
 } from '../../utils/camera';
+import { normalizeArabicDigits } from '../../utils/numbers';
 
 interface SupplementBarcodeScannerModalProps {
   onClose: () => void;
@@ -26,8 +27,40 @@ const SUPPORTED_FORMATS = [
   BarcodeFormat.QR_CODE,
 ];
 
+const NATIVE_BARCODE_FORMATS = [
+  'ean_13',
+  'ean_8',
+  'upc_a',
+  'upc_e',
+  'code_128',
+  'code_39',
+  'itf',
+  'qr_code',
+];
+
+type NativeBarcodeDetectorInstance = {
+  detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+};
+
+function createNativeBarcodeDetector(): NativeBarcodeDetectorInstance | null {
+  try {
+    const DetectorCtor = (
+      window as unknown as {
+        BarcodeDetector?: new (opts?: { formats?: string[] }) => NativeBarcodeDetectorInstance;
+      }
+    ).BarcodeDetector;
+    if (typeof DetectorCtor !== 'function') return null;
+    return new DetectorCtor({ formats: NATIVE_BARCODE_FORMATS });
+  } catch {
+    return null;
+  }
+}
+
 function cleanBarcodeValue(raw: string): string {
-  return (raw || '').trim().slice(0, 64);
+  return normalizeArabicDigits(raw || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .slice(0, 64);
 }
 
 export const SupplementBarcodeScannerModal: React.FC<SupplementBarcodeScannerModalProps> = ({
@@ -38,8 +71,10 @@ export const SupplementBarcodeScannerModal: React.FC<SupplementBarcodeScannerMod
   const isAr = language === 'ar';
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
+  const timerRef = useRef<number | null>(null);
   const handledRef = useRef(false);
   const mountedRef = useRef(true);
   const startTokenRef = useRef(0);
@@ -52,6 +87,10 @@ export const SupplementBarcodeScannerModal: React.FC<SupplementBarcodeScannerMod
 
   const stopScanner = () => {
     startTokenRef.current += 1;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
     if (controlsRef.current) {
       try {
         controlsRef.current.stop();
@@ -110,32 +149,77 @@ export const SupplementBarcodeScannerModal: React.FC<SupplementBarcodeScannerMod
       streamRef.current = stream;
       video.setAttribute('playsinline', 'true');
       video.muted = true;
-
-      const reader = createReader();
-      const controls = await reader.decodeFromStream(stream, video, (result) => {
-        if (result && !handledRef.current && myToken === startTokenRef.current) {
-          handleScanSuccess(result.getText());
-        }
-      });
+      video.srcObject = stream;
+      await video.play().catch(() => {});
 
       if (!mountedRef.current || myToken !== startTokenRef.current) {
-        try {
-          controls.stop();
-        } catch {
-          // Ignore stop errors
-        }
-        stream.getTracks().forEach((track) => track.stop());
+        stopScanner();
         return;
       }
 
-      await video.play().catch(() => {});
-      controlsRef.current = controls;
       setCameraActive(true);
       void listCameraDevices().then((devices) => {
         if (mountedRef.current && devices.length > 1) {
           setCanSwitchCamera(true);
         }
       });
+
+      const nativeDetector = createNativeBarcodeDetector();
+      const zxingReader = createReader();
+
+      const scanLoop = async () => {
+        if (
+          !mountedRef.current ||
+          myToken !== startTokenRef.current ||
+          handledRef.current ||
+          !videoRef.current
+        ) {
+          return;
+        }
+        const v = videoRef.current;
+        if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+          const canvas = canvasRef.current || document.createElement('canvas');
+          canvasRef.current = canvas;
+          const maxDim = 960;
+          const scale = Math.min(1, maxDim / Math.max(v.videoWidth, v.videoHeight));
+          const targetW = Math.max(1, Math.round(v.videoWidth * scale));
+          const targetH = Math.max(1, Math.round(v.videoHeight * scale));
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+          }
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(v, 0, 0, targetW, targetH);
+            if (nativeDetector) {
+              try {
+                const found = await nativeDetector.detect(canvas);
+                const val = found.find((item) => item.rawValue?.trim())?.rawValue;
+                if (val && myToken === startTokenRef.current && !handledRef.current) {
+                  handleScanSuccess(val);
+                  return;
+                }
+              } catch {
+                // Fall back to ZXing on this frame
+              }
+            }
+            try {
+              const result = zxingReader.decodeFromCanvas(canvas);
+              if (result?.getText() && myToken === startTokenRef.current && !handledRef.current) {
+                handleScanSuccess(result.getText());
+                return;
+              }
+            } catch {
+              // No barcode in current frame — keep scanning
+            }
+          }
+        }
+        if (mountedRef.current && myToken === startTokenRef.current && !handledRef.current) {
+          timerRef.current = window.setTimeout(() => void scanLoop(), 160);
+        }
+      };
+
+      timerRef.current = window.setTimeout(() => void scanLoop(), 120);
     } catch (err) {
       if (myToken !== startTokenRef.current) return;
       stopScanner();
@@ -165,6 +249,45 @@ export const SupplementBarcodeScannerModal: React.FC<SupplementBarcodeScannerMod
     if (!file) return;
     const url = URL.createObjectURL(file);
     try {
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Image load failed'));
+        img.src = url;
+      });
+      const maxDim = 1400;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const nativeDetector = createNativeBarcodeDetector();
+        if (nativeDetector) {
+          try {
+            const found = await nativeDetector.detect(canvas);
+            const val = found.find((item) => item.rawValue?.trim())?.rawValue;
+            if (val) {
+              handleScanSuccess(val);
+              return;
+            }
+          } catch {
+            // Fall through to ZXing
+          }
+        }
+        try {
+          const reader = createReader();
+          const result = reader.decodeFromCanvas(canvas);
+          if (result?.getText()) {
+            handleScanSuccess(result.getText());
+            return;
+          }
+        } catch {
+          // Fall through to decodeFromImageUrl
+        }
+      }
+
       const reader = createReader();
       const result = await reader.decodeFromImageUrl(url);
       if (result?.getText()) {

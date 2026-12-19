@@ -471,10 +471,10 @@ export function detectFatigueAndSpikes(sessions: WorkoutSessionHistory[]): Fatig
     return {
       hasWarning: true,
       level: 'caution',
-      titleEn: 'Consecutive High-Intensity Sessions',
-      titleAr: 'جلسات متتالية عالية الشدة',
-      messageEn: 'Your last 3 completed workouts averaged RPE 9+. Prioritize warm-up quality and consider a deload or lighter effort if bar speed drops.',
-      messageAr: 'الجلسات الثلاث الأخيرة كانت بمستوى جهد مرتفع (9 فأعلى). اعتنِ بجودة الإحماء، وفكّر في تخفيف الحمل مؤقتاً إذا لاحظت تراجعاً في الأداء.',
+      titleEn: 'High Intensity',
+      titleAr: 'شدة عالية',
+      messageEn: 'Last 3 sessions were RPE 9+. Warm up well and ease off if tired.',
+      messageAr: 'آخر 3 جلسات كانت RPE 9+. سخّن زين وخفف إذا تعبت.',
     };
   }
 

@@ -195,8 +195,8 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
             </a>
             <p className="text-[11px] text-neutral-700 dark:text-neutral-300 leading-relaxed">
               {isAr
-                ? 'بعد اكتمال التنزيل، افتح ملف FORM.apk واضغط «تثبيت» (إذا ظهر تنبيه الأمان أول مرة، فعّل خيار «السماح من هذا المصدر»).'
-                : 'Once downloaded, open FORM.apk and tap Install (enable "Allow from this source" if prompted the first time).'}
+                ? 'بعد التنزيل افتح FORM.apk واضغط تثبيت.'
+                : 'Open FORM.apk and tap Install.'}
             </p>
           </div>
         )}
@@ -205,14 +205,12 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
         {!isInstalled && !apkAvailable && !isIOS && (
           <div className="p-3.5 rounded-xl bg-neutral-100 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-1.5">
             <p className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
-              {isAr
-                ? 'حالة ملف APK المستقل (FORM.apk): غير مرفوع بعد'
-                : 'Standalone FORM.apk file: not attached yet'}
+              {isAr ? 'ملف APK غير مرفوع حالياً' : 'FORM.apk not attached yet'}
             </p>
             <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {isAr
-                ? 'لا يمكن لهذه الصفحة تنزيل ملف APK تلقائياً إلا بعد بنائه عبر GitHub Actions (أو Android Studio) وإرفاقه. يمكنك تثبيت التطبيق كاملاً دون اتصال بالإنترنت الآن عبر المتصفح بالخطوات أدناه، أو بناء FORM.apk وتفعيله للتحميل المباشر.'
-                : 'Direct APK download activates once FORM.apk is built (via GitHub Actions or Android Studio) and hosted. Meanwhile, you can install the full offline standalone app right now using the browser steps below.'}
+                ? 'تكدر تثبت التطبيق هسه من المتصفح بالخطوات أدناه.'
+                : 'Install the offline app via the browser steps below.'}
             </p>
           </div>
         )}
@@ -247,12 +245,12 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
           />
           <div className="flex-1 space-y-2.5 text-center sm:text-start">
             <p className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
-              {isAr ? 'امسح الرمز بكاميرا الهاتف أو أرسل الرابط' : 'Scan with Phone Camera or Share Link'}
+              {isAr ? 'امسح الرمز أو شارك الرابط' : 'Scan QR or Share Link'}
             </p>
             <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {isAr
-                ? 'وجّه كاميرا الهاتف إلى الرمز لفتح التطبيق في المتصفح وتثبيته مباشرة على الشاشة الرئيسية.'
-                : 'Point any phone camera at the QR code to open in your browser and install directly to the Home Screen.'}
+                ? 'افتحه بكاميرا الهاتف وثبّته على الشاشة.'
+                : 'Scan to open and add to Home Screen.'}
             </p>
             <div className="flex flex-wrap justify-center sm:justify-start gap-2 pt-0.5">
               <button
@@ -280,8 +278,8 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
           <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 space-y-2">
             <p className="text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed">
               {isAr
-                ? 'لظهور زر التثبيت التلقائي على جهازك، افتح التطبيق في تبويب متصفح مستقل (خارج نافذة المعاينة):'
-                : 'To unlock the browser’s native 1-tap install button, open this page in a standalone browser tab:'}
+                ? 'افتح التطبيق بمتصفح مستقل لتثبيته:'
+                : 'Open in a standalone tab to install:'}
             </p>
             <a
               href={shareUrl}
@@ -328,31 +326,31 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
               <ol className="space-y-1.5 list-decimal list-inside leading-relaxed">
                 <li>
                   {isAr
-                    ? 'إذا فتحت الرابط من واتساب أو تيليجرام، اضغط (⋮) واختر «فتح في Chrome» أولاً.'
-                    : 'If opened inside WhatsApp or Telegram, tap (⋮) and choose "Open in Chrome" first.'}
+                    ? 'إذا فتحته من واتساب أو تيليجرام، اختر «فتح في Chrome».'
+                    : 'From WhatsApp/Telegram, tap "Open in Chrome" first.'}
                 </li>
                 <li>
                   {isAr
-                    ? 'اضغط زر «تثبيت فوري من المتصفح» بالأعلى أو افتح قائمة Chrome (⋮).'
-                    : 'Tap "Install Instantly via Browser" above, or open the Chrome menu (⋮).'}
+                    ? 'اضغط زر التثبيت بالأعلى أو قائمة Chrome (⋮).'
+                    : 'Tap Install above or open Chrome menu (⋮).'}
                 </li>
                 <li>
                   {isAr
-                    ? 'اختر «تثبيت التطبيق» (Install app) ليصبح تطبيقاً كاملاً دون إنترنت على شاشتك.'
-                    : 'Select "Install app" or "Add to Home screen" to run standalone offline.'}
+                    ? 'اختر «تثبيت التطبيق».'
+                    : 'Select "Install app".'}
                 </li>
               </ol>
             ) : (
               <ol className="space-y-1.5 list-decimal list-inside leading-relaxed">
                 <li>
                   {isAr
-                    ? 'اضغط أيقونة التثبيت في شريط العنوان، أو افتح قائمة المتصفح (⋮).'
-                    : 'Click the install icon in the address bar, or open the browser menu (⋮).'}
+                    ? 'اضغط أيقونة التثبيت بشريط العنوان أو قائمة المتصفح (⋮).'
+                    : 'Click the install icon or browser menu (⋮).'}
                 </li>
                 <li>
                   {isAr
-                    ? 'اختر «تثبيت FORM» ليفتح كتطبيق مستقل دون اتصال بالإنترنت.'
-                    : 'Click "Install FORM" to run as a standalone offline app.'}
+                    ? 'اختر «تثبيت FORM».'
+                    : 'Click "Install FORM".'}
                 </li>
               </ol>
             )}
@@ -364,11 +362,11 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ open, onCl
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             {offlineReady
               ? isAr
-                ? 'جاهز للعمل دون اتصال بالإنترنت — التمارين والصور والفيديوهات محفوظة محلياً'
-                : 'Ready offline — guides, diagrams & videos cached locally'
+                ? 'جاهز بدون إنترنت'
+                : 'Ready offline'
               : isAr
-                ? 'جارٍ حفظ ملفات التطبيق للعمل دون اتصال بالإنترنت...'
-                : 'Preparing offline local storage...'}
+                ? 'جاري التحضير للعمل بدون نت...'
+                : 'Preparing offline mode...'}
           </span>
         </div>
       </div>
@@ -578,12 +576,10 @@ export const OfflineAppCard: React.FC = () => {
         <div>
           <h2 className="text-base font-semibold flex items-center gap-2">
             <HardDriveDownload className="w-4 h-4 text-emerald-500" />
-            {isAr ? 'تثبيت التطبيق والعمل دون إنترنت' : 'App Installation & Offline Mode'}
+            {isAr ? 'التثبيت والعمل بدون نت' : 'Install & Offline'}
           </h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-            {isAr
-              ? 'ثبّت FORM على الهاتف أو شارك رابط التحميل ورمز QR مع المتدربين للعمل دون اتصال بالإنترنت بالكامل.'
-              : 'Install FORM on any device or share the QR code & link with athletes for full offline training.'}
+            {isAr ? 'ثبّت التطبيق أو شارك الرابط.' : 'Install or share the link.'}
           </p>
         </div>
         {!isInstalled && (

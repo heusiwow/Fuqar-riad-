@@ -671,8 +671,8 @@ service cloud.firestore {
         && data.governorateEn is string && data.governorateEn.size() >= 1 && data.governorateEn.size() <= 60
         && (!('district' in data) || (data.district is string && data.district.size() <= 100))
         && (!('address' in data) || (data.address is string && data.address.size() <= 240))
-        && data.latitude is number && data.latitude >= 28 && data.latitude <= 38.5
-        && data.longitude is number && data.longitude >= 38 && data.longitude <= 49.5
+        && data.latitude is number && data.latitude >= 28.5 && data.latitude <= 38.0
+        && data.longitude is number && data.longitude >= 38.0 && data.longitude <= 49.5
         && isValidId(data.coachId)
         && data.coachName is string && data.coachName.size() >= 1 && data.coachName.size() <= 100
         && (!('coachUsername' in data) || data.coachUsername == '' || isValidCoachUsername(data.coachUsername))
@@ -1108,6 +1108,7 @@ service cloud.firestore {
     // Coaching Links & Invitations (doc ID == inviteCode for secure O(1) claim lookup)
     match /coachingLinks/{linkId} {
       allow get: if isValidId(linkId) && isVerifiedUser() && (
+        resource == null ||
         existing().coachId == request.auth.uid ||
         existing().athleteUid == request.auth.uid ||
         existing().status == 'pending' ||
@@ -1389,6 +1390,7 @@ service cloud.firestore {
     // Per-Gym Supplement Store (Coach-owned, readable only by the coach and QR-linked athletes)
     match /gymStores/{coachId} {
       allow get: if isValidId(coachId) && isVerifiedUser() && (
+        resource == null ||
         coachId == request.auth.uid ||
         (userExists(request.auth.uid) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coachId == coachId) ||
         isAdmin()
@@ -1415,7 +1417,7 @@ service cloud.firestore {
 
     // Iraq Supported Gyms (Active gyms public without personal PII; mutations strictly Developer-only)
     match /supportedGyms/{gymId} {
-      allow get: if isValidId(gymId) && (existing().isActive == true || isAdmin());
+      allow get: if isValidId(gymId) && (resource == null || existing().isActive == true || isAdmin());
       allow list: if resource.data.isActive == true || isAdmin();
       allow create: if isValidId(gymId)
         && isAdmin()
@@ -1433,7 +1435,7 @@ service cloud.firestore {
 
     // Supported Gym Coach Contacts (Visible only to verified signed-in users; mutations strictly Developer-only)
     match /supportedGymContacts/{gymId} {
-      allow get: if isValidId(gymId) && isVerifiedUser() && (existing().isActive == true || isAdmin());
+      allow get: if isValidId(gymId) && isVerifiedUser() && (resource == null || existing().isActive == true || isAdmin());
       allow list: if isVerifiedUser() && (resource.data.isActive == true || isAdmin());
       allow create: if isValidId(gymId)
         && isAdmin()
@@ -1488,6 +1490,7 @@ service cloud.firestore {
     // Consent-Based Athlete-to-Coach Join Requests (Course & Personal System Only)
     match /coachJoinRequests/{requestId} {
       allow get: if isValidId(requestId) && isVerifiedUser() && (
+        resource == null ||
         existing().athleteUid == request.auth.uid ||
         existing().coachId == request.auth.uid ||
         isAdmin()

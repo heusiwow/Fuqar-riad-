@@ -549,8 +549,8 @@ export const AthleteProgressModal: React.FC<AthleteProgressModalProps> = ({
               <div className="p-6 text-center space-y-4 border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl">
                 <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
                   {language === 'ar'
-                    ? `أرسل الباركود أو رابط الدعوة (${link.inviteCode}) للاعب ليرتبط بحسابك، وبعدها ستتمكن من إرسال الكورس المخصص ومتابعة تمارينه اليومية وتطوره الكامل هنا.`
-                    : `Share QR barcode or direct invite link (${link.inviteCode}) with the athlete to connect and track all their workouts and progress.`}
+                    ? `أرسل الباركود أو الرمز (${link.inviteCode}) للاعب ليرتبط وتتابع تمرينه.`
+                    : `Share QR or code (${link.inviteCode}) to connect and track.`}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <button

@@ -205,8 +205,8 @@ export const ProfileSettingsView: React.FC = () => {
     if (!isValidCoachUsernameFormat(clean)) {
       showToast(
         language === 'ar'
-          ? 'اختر اسم مستخدم صحيح للكابتن (حروف إنجليزية صغيرة وأرقام و _ من 3 إلى 30 حرفاً).'
-          : 'Enter a valid coach @username (3-30 lowercase letters, numbers, or _).',
+          ? 'اختر يوزر صحيح (a-z, 0-9, _ من 3–30 حرف).'
+          : 'Invalid @username (3–30 chars: a-z, 0-9, _).',
         'error'
       );
       return;
@@ -474,8 +474,8 @@ export const ProfileSettingsView: React.FC = () => {
       } else if (perm === 'denied') {
         showToast(
           language === 'ar'
-            ? 'الإشعارات محظورة من المتصفح، يمكنك السماح بها من إعدادات الموقع.'
-            : 'Notifications are blocked in your browser site settings.',
+            ? 'الإشعارات محظورة. فعّلها من إعدادات المتصفح.'
+            : 'Notifications blocked in browser settings.',
           'info'
         );
       }
@@ -594,12 +594,12 @@ export const ProfileSettingsView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold">
-                  {language === 'ar' ? 'نوع الحساب والواجهة' : 'Account Workspace Mode'}
+                  {language === 'ar' ? 'نوع الحساب' : 'Account Mode'}
                 </h3>
                 <p className="text-xs text-neutral-500 mt-0.5">
                   {language === 'ar'
-                    ? 'بدّل بين واجهة المتدرّب وبوابة الكابتن في أي وقت — لكل دور واجهته المنفصلة بالكامل.'
-                    : 'Switch between Trainee and Coach workspaces anytime — each role keeps a dedicated interface.'}
+                    ? 'بدّل بين لاعب وكابتن بأي وقت.'
+                    : 'Switch between Trainee and Coach anytime.'}
                 </p>
               </div>
             </div>
@@ -675,7 +675,7 @@ export const ProfileSettingsView: React.FC = () => {
                       {language === 'ar' ? 'مدرب / كابتن' : 'Coach / Trainer'}
                     </p>
                     <p className="text-[11px] text-neutral-500 truncate">
-                      {language === 'ar' ? 'إدارة اللاعبين والكورسات والقاعة' : 'Athletes, courses & gym portal'}
+                      {language === 'ar' ? 'اللاعبين والكورسات والقاعة' : 'Athletes, courses & gym'}
                     </p>
                   </div>
                 </div>
@@ -694,14 +694,10 @@ export const ProfileSettingsView: React.FC = () => {
               >
                 <div className="space-y-1">
                   <label className="block text-xs font-bold text-amber-700 dark:text-amber-300">
-                    {language === 'ar'
-                      ? 'اسم المستخدم الخاص بالكابتن (@username) — إجباري *'
-                      : 'Coach @username — Required *'}
+                    {language === 'ar' ? 'يوزر الكابتن (@username) *' : 'Coach @username *'}
                   </label>
                   <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
-                    {language === 'ar'
-                      ? 'سيظهر هذا اليوزر للمتدربين للبحث عنك وإرسال طلبات الانضمام.'
-                      : 'Athletes can search this @username to find you and send join requests.'}
+                    {language === 'ar' ? 'للبحث والانضمام إليك.' : 'So athletes can find you.'}
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -743,16 +739,12 @@ export const ProfileSettingsView: React.FC = () => {
                 <p className="text-[11px] font-medium">
                   {switchUsernameStatus === 'idle' && (
                     <span className="text-neutral-500">
-                      {language === 'ar'
-                        ? 'حروف إنجليزية صغيرة وأرقام و _ فقط (3 إلى 30 حرفاً).'
-                        : 'Lowercase letters, numbers, or _ only (3-30 chars).'}
+                      {language === 'ar' ? '3–30 حرف (a-z, 0-9, _).' : '3–30 chars (a-z, 0-9, _).'}
                     </span>
                   )}
                   {switchUsernameStatus === 'invalid' && (
                     <span className="text-rose-500">
-                      {language === 'ar'
-                        ? 'استخدم 3 إلى 30 حرفاً (a-z, 0-9, _) بدون مسافات.'
-                        : 'Use 3–30 chars (a-z, 0-9, _) with no spaces.'}
+                      {language === 'ar' ? 'صيغة غير صحيحة (a-z, 0-9, _).' : 'Invalid format (a-z, 0-9, _).'}
                     </span>
                   )}
                   {switchUsernameStatus === 'checking' && (
@@ -898,8 +890,8 @@ export const ProfileSettingsView: React.FC = () => {
                 )}
                 <p className="text-[11px] opacity-80">
                   {language === 'ar'
-                    ? 'تجديد اشتراك المدرب يتم يدوياً عبر إدارة التطبيق فقط.'
-                    : 'Coach subscription renewals are handled manually by platform management only.'}
+                    ? 'التجديد يتم عبر إدارة التطبيق.'
+                    : 'Renewed manually by platform admin.'}
                 </p>
               </div>
             )}
@@ -1215,12 +1207,12 @@ export const ProfileSettingsView: React.FC = () => {
                 ['programSchedule', t.profile.notifProgram],
                 ['personalRecord', t.profile.notifPR],
                 ['workoutCompletion', t.profile.notifCompletion],
-                ['coachFeedback', language === 'ar' ? 'تقييم وملاحظات المدرب' : 'Coach Feedback Alerts'],
-                ['programChange', language === 'ar' ? 'تعيين أو تحديث البرامج' : 'Program Assignment Updates'],
-                ['goalMilestone', language === 'ar' ? 'تحقيق الأهداف والمحطات' : 'Goal Milestone Alerts'],
-                ['missedWorkout', language === 'ar' ? 'تنبيه التمارين الفائتة' : 'Missed Workout Alerts'],
-                ['teamAnnouncement', language === 'ar' ? 'إعلانات الفريق والمدرب' : 'Team & Coach Announcements'],
-                ['checkinReminder', language === 'ar' ? 'تذكيرات المتابعة الدورية' : 'Check-in Reminders'],
+                ['coachFeedback', language === 'ar' ? 'ملاحظات الكابتن' : 'Coach Feedback'],
+                ['programChange', language === 'ar' ? 'تحديث الكورس' : 'Program Updates'],
+                ['goalMilestone', language === 'ar' ? 'الأهداف' : 'Goals'],
+                ['missedWorkout', language === 'ar' ? 'تمارين فائتة' : 'Missed Workouts'],
+                ['teamAnnouncement', language === 'ar' ? 'إعلانات الكابتن' : 'Announcements'],
+                ['checkinReminder', language === 'ar' ? 'المتابعة' : 'Check-ins'],
               ] as const
             ).map(([key, label]) => (
               <label
@@ -1354,16 +1346,16 @@ export const ProfileSettingsView: React.FC = () => {
         <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-red-600 dark:text-red-400">
-              {language === 'ar' ? 'حذف الحساب والبيانات نهائياً' : 'Delete Account Permanently'}
+              {language === 'ar' ? 'حذف الحساب' : 'Delete Account'}
             </p>
             <p className="text-xs text-neutral-500 mt-0.5">
               {isLocalDeviceMode
                 ? language === 'ar'
-                  ? 'يمسح جميع التمارين والكورسات والقياسات المحفوظة على هذا الجهاز نهائياً.'
-                  : 'Permanently erases all workouts, programs, history, and measurements stored on this device.'
+                  ? 'يمسح كل بيانات هذا الجهاز.'
+                  : 'Erases all local data.'
                 : language === 'ar'
-                  ? 'يحذف حسابك وجميع بياناتك وسجلاتك من الخادم والجهاز نهائياً ولا يمكن التراجع عنه.'
-                  : 'Permanently deletes your account and all synced workouts, history, and records. This cannot be undone.'}
+                  ? 'يحذف الحساب والبيانات نهائياً.'
+                  : 'Permanently deletes account and data.'}
             </p>
           </div>
           <button
@@ -1431,11 +1423,11 @@ export const ProfileSettingsView: React.FC = () => {
               <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
                 {isLocalDeviceMode
                   ? language === 'ar'
-                    ? 'سيتم مسح ملفك الشخصي المحلي وجميع التمارين والكورسات والجلسات والأرقام القياسية وقياسات الجسم المخزنة على هذا الجهاز.'
-                    : 'Your local profile and all workouts, programs, completed sessions, personal records, and body measurements on this device will be permanently erased.'
+                    ? 'رح تنمسح كل بيانات هذا الجهاز بدون رجعة.'
+                    : 'All local data on this device will be erased.'
                   : language === 'ar'
-                    ? 'سيتم حذف حسابك نهائياً مع جميع التمارين والكورسات والجلسات المسجلة والأرقام القياسية والقياسات والصور وبيانات التدريب.'
-                    : 'Your account and all saved workouts, training programs, session logs, personal records, measurements, photos, and coaching data will be permanently deleted.'}
+                    ? 'رح ينحذف حسابك وكل سجلاتك نهائياً.'
+                    : 'Your account and all records will be permanently deleted.'}
               </p>
 
               {hasPasswordProvider ? (

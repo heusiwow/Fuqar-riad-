@@ -23,6 +23,7 @@ import {
   getGovernorateById,
   haversineDistanceKm,
   IRAQ_GOVERNORATES,
+  isWithinIraqBounds,
 } from '../../data/iraqGovernorates';
 import { useApp } from '../../context/AppContext';
 import {
@@ -129,19 +130,32 @@ export const NearbyGymsDiscoveryCard: React.FC<NearbyGymsDiscoveryCardProps> = (
 
   const applyDetectedCoords = (lat: number, lng: number) => {
     hasCoordsRef.current = true;
+    setGeoPermissionState('granted');
+    setLocating(false);
+    if (!isWithinIraqBounds(lat, lng)) {
+      setUserCoords(null);
+      setGovFilter('all');
+      setLocationError(
+        isAr
+          ? 'موقعك خارج العراق — التطبيق مخصص لقاعات العراق.'
+          : 'You are outside Iraq — this app covers Iraq gyms only.'
+      );
+      return;
+    }
     setUserCoords({ lat, lng });
     const nearestGov = findNearestGovernorate(lat, lng);
-    setGovFilter(nearestGov.id);
-    setGeoPermissionState('granted');
+    const hasResultsInNearestGov =
+      supportedGyms.some((g) => g.isActive !== false && g.governorateId === nearestGov.id) ||
+      coachDirectory.some((c) => c.isActive !== false && c.governorateId === nearestGov.id);
+    setGovFilter(hasResultsInNearestGov ? nearestGov.id : 'all');
     setLocationError('');
-    setLocating(false);
   };
 
   const handleDetectLocation = (silent = false) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       if (!silent) {
         setLocationError(
-          isAr ? 'تحديد الموقع غير متاح — اختر محافظتك من القائمة.' : 'Location unavailable — pick a governorate.'
+          isAr ? 'الموقع غير مدعوم — اختر محافظتك.' : 'Location unavailable — pick a governorate.'
         );
       }
       return;
@@ -157,8 +171,8 @@ export const NearbyGymsDiscoveryCard: React.FC<NearbyGymsDiscoveryCardProps> = (
           if (!silent) {
             setLocationError(
               isAr
-                ? 'تم رفض إذن الموقع. اضغط على أيقونة الإعدادات/القفل بجانب رابط الموقع أو فعّل الموقع من إعدادات الهاتف ثم اضغط «إعادة المحاولة».'
-                : 'Location permission denied. Allow Location in browser site settings (lock icon) or phone settings, then tap Retry.'
+                ? 'إذن الموقع مرفوض. فعّله من إعدادات المتصفح ثم اضغط إعادة المحاولة.'
+                : 'Location blocked. Allow it in browser settings and retry.'
             );
           }
           return;
@@ -170,7 +184,7 @@ export const NearbyGymsDiscoveryCard: React.FC<NearbyGymsDiscoveryCardProps> = (
             setLocating(false);
             if (!silent) {
               setLocationError(
-                isAr ? 'تعذّر تحديد الموقع الآن — اختر محافظتك يدوياً.' : 'Could not detect location — pick your governorate.'
+                isAr ? 'ما قدرنا نحدد موقعك — اختر محافظتك.' : 'Could not detect location — pick your governorate.'
               );
             }
           },
@@ -429,7 +443,7 @@ export const NearbyGymsDiscoveryCard: React.FC<NearbyGymsDiscoveryCardProps> = (
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {GOOGLE_MAPS_API_KEY && (
+          {GOOGLE_MAPS_API_KEY ? (
             <button
               type="button"
               onClick={() => setShowGoogleMap((v) => !v)}
@@ -446,6 +460,22 @@ export const NearbyGymsDiscoveryCard: React.FC<NearbyGymsDiscoveryCardProps> = (
                     : 'Google Map'}
               </span>
             </button>
+          ) : (
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                focusedGym
+                  ? `${focusedGym.latitude},${focusedGym.longitude}`
+                  : userCoords
+                    ? `${userCoords.lat},${userCoords.lng}`
+                    : `${DEFAULT_IRAQ_CENTER.lat},${DEFAULT_IRAQ_CENTER.lng}`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] px-3.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#0F0F11] hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <ExternalLink className="w-4 h-4 text-emerald-500" />
+              <span>{isAr ? 'فتح الخريطة' : 'Open Map'}</span>
+            </a>
           )}
           <button
             type="button"
@@ -567,6 +597,16 @@ export const NearbyGymsDiscoveryCard: React.FC<NearbyGymsDiscoveryCardProps> = (
             }
           }}
         />
+      )}
+
+      {!GOOGLE_MAPS_API_KEY && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-[11px] text-neutral-600 dark:text-neutral-400">
+          <span>
+            {isAr
+              ? 'الخريطة المدمجة غير مفعّلة حالياً. الفرز حسب الأقرب وفتح رابط الخريطة يشتغلون.'
+              : 'Embedded map is unavailable right now. GPS sorting and direct map links work.'}
+          </span>
+        </div>
       )}
 
       {/* Gyms & Coaches List */}

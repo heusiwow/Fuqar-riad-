@@ -712,8 +712,8 @@ export const GymAccountsView: React.FC<GymAccountsViewProps> = ({
             </p>
             <p className="text-xs text-neutral-600 dark:text-neutral-400">
               {isAr
-                ? 'أضف فئات الاشتراك الثابتة بالدينار العراقي (مثل: شهري، VIP، تدريب خاص) مرة واحدة لتظهر تلقائياً عند تسجيل أي لاعب.'
-                : 'Add your fixed IQD subscription categories once so registering every player takes one tap.'}
+                ? 'أضف الفئات والأسعار مرة واحدة لتسجيل اللاعبين بسرعة.'
+                : 'Set categories and prices once for fast registration.'}
             </p>
           </div>
           <button
@@ -1465,8 +1465,8 @@ export const GymAccountsView: React.FC<GymAccountsViewProps> = ({
                 ) : (
                   <div className="p-3 rounded-xl bg-amber-500/8 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300">
                     {isAr
-                      ? 'لم تُحدد فئات ثابتة بعد — يمكنك حفظ فئاتك مرة واحدة من «الفئات والأسعار الثابتة» أو إدخال الفئة والسعر هنا.'
-                      : 'No fixed categories saved yet — configure them once or enter details below.'}
+                      ? 'ماكو فئات ثابتة بعد — أضفها أو اكتب السعر يدوياً.'
+                      : 'No fixed categories yet — add them or enter price manually.'}
                   </div>
                 )}
 

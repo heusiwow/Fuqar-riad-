@@ -13,11 +13,21 @@ import {
   useApiLoadingStatus,
 } from '@vis.gl/react-google-maps';
 import { ExternalLink, LocateFixed, MapPin, UserCheck } from 'lucide-react';
+import { IRAQ_BOUNDS, isWithinIraqBounds } from '../../data/iraqGovernorates';
 import { SupportedGym } from '../../types/ironlog';
 
 export const GOOGLE_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
 export const GOOGLE_MAPS_ATTRIBUTION_IDS = ['gmp_mcp_codeassist_v1_aistudio'];
 export const DEFAULT_IRAQ_CENTER = { lat: 33.3152, lng: 44.3661 }; // Baghdad, Iraq
+const IRAQ_MAP_RESTRICTION = {
+  latLngBounds: {
+    north: IRAQ_BOUNDS.maxLat,
+    south: IRAQ_BOUNDS.minLat,
+    east: IRAQ_BOUNDS.maxLng,
+    west: IRAQ_BOUNDS.minLng,
+  },
+  strictBounds: false,
+};
 
 export const GoogleMapsAppProvider: React.FC<{
   language: 'en' | 'ar';
@@ -179,6 +189,8 @@ export const GoogleGymsMap: React.FC<GoogleGymsMapProps> = ({
       <GoogleMap
         {...cameraProps}
         mapId="DEMO_MAP_ID"
+        restriction={IRAQ_MAP_RESTRICTION}
+        minZoom={5}
         gestureHandling="greedy"
         streetViewControl={false}
         mapTypeControl={false}
@@ -235,6 +247,7 @@ interface GoogleGymLocationPickerProps {
   lng: number;
   isAr: boolean;
   onPickLocation: (lat: number, lng: number) => void;
+  onOutsideIraq?: () => void;
 }
 
 export const GoogleGymLocationPicker: React.FC<GoogleGymLocationPickerProps> = ({
@@ -242,6 +255,7 @@ export const GoogleGymLocationPicker: React.FC<GoogleGymLocationPickerProps> = (
   lng,
   isAr,
   onPickLocation,
+  onOutsideIraq,
 }) => {
   const apiStatus = useApiLoadingStatus();
   const [cameraProps, setCameraProps] = useState<MapCameraProps>({
@@ -264,10 +278,14 @@ export const GoogleGymLocationPicker: React.FC<GoogleGymLocationPickerProps> = (
     (ev: MapMouseEvent) => {
       const clicked = ev.detail?.latLng;
       if (clicked && typeof clicked.lat === 'number' && typeof clicked.lng === 'number') {
+        if (!isWithinIraqBounds(clicked.lat, clicked.lng)) {
+          onOutsideIraq?.();
+          return;
+        }
         onPickLocation(clicked.lat, clicked.lng);
       }
     },
-    [onPickLocation]
+    [onPickLocation, onOutsideIraq]
   );
 
   if (
@@ -275,7 +293,28 @@ export const GoogleGymLocationPicker: React.FC<GoogleGymLocationPickerProps> = (
     apiStatus === APILoadingStatus.FAILED ||
     apiStatus === APILoadingStatus.AUTH_FAILURE
   ) {
-    return null;
+    return (
+      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          {!GOOGLE_MAPS_API_KEY
+            ? isAr
+              ? 'الخريطة المدمجة غير مفعّلة حالياً — استخدم تحديد الموقع أو افتح الرابط مباشرة.'
+              : 'Embedded map is unavailable right now — use GPS or open the link directly.'
+            : isAr
+              ? 'تعذّر تحميل خريطة Google — افتح الإحداثيات مباشرة.'
+              : 'Could not load Google Maps — open coordinates directly.'}
+        </span>
+        <a
+          href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-semibold underline shrink-0"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          <span>{isAr ? 'خرائط Google' : 'Google Maps'}</span>
+        </a>
+      </div>
+    );
   }
 
   return (
@@ -292,6 +331,8 @@ export const GoogleGymLocationPicker: React.FC<GoogleGymLocationPickerProps> = (
         <GoogleMap
           {...cameraProps}
           mapId="DEMO_MAP_ID"
+          restriction={IRAQ_MAP_RESTRICTION}
+          minZoom={5}
           gestureHandling="greedy"
           streetViewControl={false}
           mapTypeControl={false}

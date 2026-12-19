@@ -109,23 +109,23 @@ export function describeCameraError(err: unknown, isAr: boolean): string {
 
   if (isPermissionError(name)) {
     return isAr
-      ? 'تم رفض إذن الكاميرا. اسمح للتطبيق باستخدام الكاميرا من إعدادات المتصفح أو الهاتف، أو استخدم زر «التقاط بالكاميرا» أدناه.'
-      : 'Camera permission was denied. Allow camera access in browser/app settings, or use "Take Photo" below.';
+      ? 'إذن الكاميرا مرفوض. فعّله من الإعدادات أو التقط صورة.'
+      : 'Camera denied. Allow it in settings or take a photo.';
   }
 
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
     return isAr
-      ? 'لم يتم العثور على كاميرا متصلة بهذا الجهاز. يمكنك اختيار صورة الباركود أو إدخال الرمز يدوياً.'
-      : 'No camera device found. You can pick a barcode image or enter the code manually.';
+      ? 'ماكو كاميرا. اختر صورة أو أدخل الرمز يدوياً.'
+      : 'No camera found. Pick an image or enter manually.';
   }
 
   if (name === 'NotReadableError' || name === 'TrackStartError') {
     return isAr
-      ? 'الكاميرا مستخدمة حالياً من تطبيق أو نافذة أخرى. أغلقه ثم اضغط إعادة المحاولة، أو استخدم «التقاط بالكاميرا».'
-      : 'The camera is currently busy in another app or tab. Close it and retry, or use "Take Photo".';
+      ? 'الكاميرا مشغولة بتطبيق ثاني. أغلقه وجرّب مرة ثانية.'
+      : 'Camera is busy in another app. Close it and retry.';
   }
 
   return isAr
-    ? 'تعذّر فتح الكاميرا المباشرة. تأكد من منح الإذن أو استخدم «التقاط بالكاميرا» أو الإدخال اليدوي.'
-    : 'Could not start the live camera. Grant permission or use "Take Photo" or manual input.';
+    ? 'تعذّر فتح الكاميرا. التقط صورة أو أدخل الرمز يدوياً.'
+    : 'Could not open camera. Take a photo or enter manually.';
 }

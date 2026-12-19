@@ -216,8 +216,20 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({ onClose, onSucce
 
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!manualCode.trim()) return;
-    await handleDetectedRaw(manualCode.trim());
+    const normalized = manualCode
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .trim();
+    if (!normalized) return;
+    const extracted = extractJoinCodeFromInput(normalized);
+    if (!extracted || extracted.length < 4) {
+      showToast(
+        isAr ? 'رمز الدعوة غير صالح — أدخل رمزاً صحيحاً (مثل CAP-...)' : 'Invalid invite code — enter a valid code (e.g. CAP-...)',
+        'error'
+      );
+      return;
+    }
+    await handleDetectedRaw(extracted);
   };
 
   return (

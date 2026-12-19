@@ -565,8 +565,8 @@ export const DashboardView: React.FC = () => {
                     </h1>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-2xl">
                       {language === 'ar'
-                        ? 'هذا اليوم محدد كيوم تمرين في برنامجك، لكن لم تُضف له تمارين بعد. أضف تمارينه من البرامج أو ابدأ تمريناً حراً الآن.'
-                        : 'Today is set as a training day in your program, but no exercises are linked yet. Add exercises in Programs or start a quick workout now.'}
+                        ? 'ماكو تمارين لهذا اليوم. أضفها أو ابدأ تمريناً حراً.'
+                        : 'No exercises linked today. Add them or start a quick workout.'}
                     </p>
                   </>
                 )

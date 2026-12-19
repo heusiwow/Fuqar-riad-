@@ -259,8 +259,8 @@ export const CoachTeamView: React.FC = () => {
           </h2>
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
             {isAr
-              ? 'عيّن مسؤولاً واحداً لديه صلاحيات الإشراف على الفريق، ووزّع باقي الأعضاء إلى مدربين وفنيين.'
-              : 'Assign 1 Team Supervisor with oversight authority, and organize remaining staff as Coaches or Technicians.'}
+              ? 'مشرف واحد مع المدربين والفنيين.'
+              : 'One supervisor plus coaches and staff.'}
           </p>
         </div>
 

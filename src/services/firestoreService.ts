@@ -44,6 +44,7 @@ import {
   OrganizationMember,
   PerformanceGoal,
   PersonalRecord,
+  ProgramDaySchedule,
   ProgramStatus,
   SupplementCategory,
   ThemeMode,
@@ -57,6 +58,7 @@ import {
 } from '../types/ironlog';
 import { DEFAULT_COACH_PERMISSIONS } from '../utils/coachPermissions';
 import { evaluatePersonalRecord, getLocalDateKey } from '../utils/calculations';
+import { isWithinIraqBounds } from '../data/iraqGovernorates';
 import { formatArabicCount } from '../i18n/translations';
 import {
   isLocalDeviceModeEnabled,
@@ -1556,7 +1558,7 @@ export function subscribeCoachGroups(coachId: string, cb: (groups: CoachGroup[])
 export function generateInviteCode(): string {
   const num = Math.floor(1000 + Math.random() * 9000);
   const chars = Math.random().toString(36).slice(2, 5).toUpperCase();
-  return `APEX-${chars}${num}`;
+  return `FORM-${chars}${num}`;
 }
 
 export async function createCoachingLinkInvite(
@@ -1699,15 +1701,67 @@ export async function unlinkCoachAccount(athleteUid: string, linkId?: string): P
   }
 }
 
+const NORMALIZED_DAY_LABELS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+
+function normalizeScheduledDays7(
+  days?: ProgramDaySchedule[] | null,
+  workoutIdMap?: Map<string, string>
+): ProgramDaySchedule[] {
+  const safeInput = Array.isArray(days) ? days : [];
+  return NORMALIZED_DAY_LABELS.map((defaultLabel, idx) => {
+    const match =
+      safeInput.find((d) => d && d.dayIndex === idx) ??
+      safeInput[idx];
+    const isRestDay = match ? Boolean(match.isRestDay) : true;
+    const rawWorkoutId = isRestDay ? '' : String(match?.workoutId ?? '').trim();
+    const mappedWorkoutId =
+      isRestDay
+        ? ''
+        : workoutIdMap?.get(rawWorkoutId) ?? rawWorkoutId;
+    return {
+      dayIndex: idx,
+      label: clampString(match?.label, 40) || defaultLabel,
+      isRestDay,
+      workoutId: clampString(mappedWorkoutId, 128),
+      workoutName: isRestDay ? '' : clampString(match?.workoutName, 120),
+    };
+  });
+}
+
+function normalizeAsciiDigitsLocal(raw: string): string {
+  return String(raw ?? '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 export function extractJoinCodeFromInput(rawInput: string): string {
-  const trimmed = (rawInput || '').trim();
+  const trimmed = normalizeAsciiDigitsLocal(rawInput || '').trim();
   if (!trimmed) return '';
   try {
-    if (trimmed.includes('://') || trimmed.includes('?')) {
-      const url = new URL(trimmed.startsWith('http') ? trimmed : `https://apex.local/${trimmed.replace(/^\/+/, '')}`);
-      const qCode = url.searchParams.get('join') || url.searchParams.get('coach') || url.searchParams.get('code');
+    if (trimmed.includes('://') || trimmed.includes('?') || trimmed.includes('#')) {
+      const url = new URL(
+        trimmed.startsWith('http')
+          ? trimmed
+          : `https://form.local/${trimmed.replace(/^\/+/, '')}`
+      );
+      const qCode =
+        url.searchParams.get('join') ||
+        url.searchParams.get('coach') ||
+        url.searchParams.get('code');
       if (qCode) {
-        return qCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        return normalizeAsciiDigitsLocal(qCode).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      }
+      if (url.hash) {
+        const hashBody = url.hash.replace(/^#/, '');
+        const hashQuery = hashBody.includes('?') ? hashBody.split('?')[1] : hashBody;
+        const hashParams = new URLSearchParams(hashQuery);
+        const hCode =
+          hashParams.get('join') ||
+          hashParams.get('coach') ||
+          hashParams.get('code');
+        if (hCode) {
+          return normalizeAsciiDigitsLocal(hCode).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        }
       }
     }
   } catch {
@@ -2127,36 +2181,59 @@ export async function sendCoachAssignment(
   }
 
   const path = `coachAssignments/${assignment.id}`;
+  const normalizedProgramData: CoachAssignment['programData'] = {
+    ...assignment.programData,
+    name: cleanProgName || clampString(assignment.programData?.name, 120) || 'Training Course',
+    scheduledDays: normalizeScheduledDays7(assignment.programData?.scheduledDays),
+  };
+  const normalizedWorkoutsData = (assignment.workoutsData || []).slice(0, 14).map((w) => ({
+    ...w,
+    name: clampString(w.name, 120) || 'Workout',
+    description: clampString(w.description, 600),
+    exercises: (w.exercises || []).slice(0, 40),
+  }));
+
   try {
     await setDoc(doc(db, 'coachAssignments', assignment.id), {
       ...assignment,
-      programName: cleanProgName,
+      programName: cleanProgName || normalizedProgramData.name,
+      programData: normalizedProgramData,
+      workoutsData: normalizedWorkoutsData,
       notes: cleanNotes,
+      ...(assignment.groupId ? { groupId: assignment.groupId } : { groupId: '' }),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
 
     if (assignment.linkId) {
-      await updateDoc(doc(db, 'coachingLinks', assignment.linkId), {
-        assignedProgramName: cleanProgName,
-        ...(assignment.athleteUid ? {} : { assignedAssignmentId: assignment.id }),
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await updateDoc(doc(db, 'coachingLinks', assignment.linkId), {
+          assignedProgramName: cleanProgName || normalizedProgramData.name,
+          ...(assignment.athleteUid ? {} : { assignedAssignmentId: assignment.id }),
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-blocking link metadata sync
+      }
     }
 
     if (assignment.athleteUid) {
-      const remId = generateSafeId('remprog');
-      await setDoc(doc(db, 'users', assignment.athleteUid, 'reminders', remId), {
-        id: remId,
-        userId: assignment.athleteUid,
-        type: 'program_change',
-        titleEn: `New course from ${assignment.coachName}`.slice(0, 120),
-        titleAr: `الكابتن ${assignment.coachName} أعطاك كورساً جديداً`.slice(0, 120),
-        messageEn: announceEn,
-        messageAr: announceAr,
-        read: false,
-        createdAt: serverTimestamp(),
-      });
+      try {
+        const remId = generateSafeId('remprog');
+        await setDoc(doc(db, 'users', assignment.athleteUid, 'reminders', remId), {
+          id: remId,
+          userId: assignment.athleteUid,
+          type: 'program_change',
+          titleEn: `New course from ${assignment.coachName}`.slice(0, 120),
+          titleAr: `الكابتن ${assignment.coachName} أعطاك كورساً جديداً`.slice(0, 120),
+          messageEn: announceEn,
+          messageAr: announceAr,
+          read: false,
+          createdAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-blocking reminder write (e.g. before athlete profile coachId finishes syncing)
+      }
       try {
         const msgId = generateSafeId('msg');
         await setDoc(doc(db, 'coachMessages', msgId), {
@@ -2165,7 +2242,7 @@ export async function sendCoachAssignment(
           athleteUid: assignment.athleteUid,
           ...(assignment.groupId ? { groupId: assignment.groupId } : {}),
           senderId: assignment.coachId,
-          senderName: clampString(assignment.coachName, 100),
+          senderName: clampString(assignment.coachName, 100) || 'Coach',
           senderRole: 'coach',
           type: 'direct',
           text: announceAr,
@@ -2219,16 +2296,17 @@ export async function acceptCoachAssignment(
     }
 
     const newProgId = generateSafeId('prog');
-    const mappedDays = assignment.programData.scheduledDays.map((d) => ({
-      ...d,
-      workoutId: d.isRestDay ? '' : workoutIdMap.get(d.workoutId ?? '') ?? d.workoutId ?? '',
-    }));
+    const mappedDays = normalizeScheduledDays7(
+      assignment.programData?.scheduledDays,
+      workoutIdMap
+    );
 
     await saveTrainingProgram(
       athleteUid,
       {
         ...assignment.programData,
         id: newProgId,
+        name: clampString(assignment.programData?.name || assignment.programName, 120) || 'Training Course',
         status: 'active',
         completedSessions: 0,
         scheduledDays: mappedDays,
@@ -2360,18 +2438,22 @@ export async function addSessionCoachFeedback(
       coachFeedbackAt: new Date().toISOString(),
     });
 
-    const remId = generateSafeId('remfb');
-    await setDoc(doc(db, 'users', athleteUid, 'reminders', remId), {
-      id: remId,
-      userId: athleteUid,
-      type: 'coach_feedback',
-      titleEn: `Feedback from ${coachName}`.slice(0, 120),
-      titleAr: `ملاحظة من المدرب ${coachName}`.slice(0, 120),
-      messageEn: cleanText.slice(0, 300),
-      messageAr: cleanText.slice(0, 300),
-      read: false,
-      createdAt: serverTimestamp(),
-    });
+    try {
+      const remId = generateSafeId('remfb');
+      await setDoc(doc(db, 'users', athleteUid, 'reminders', remId), {
+        id: remId,
+        userId: athleteUid,
+        type: 'coach_feedback',
+        titleEn: `Feedback from ${coachName}`.slice(0, 120),
+        titleAr: `ملاحظة من المدرب ${coachName}`.slice(0, 120),
+        messageEn: cleanText.slice(0, 300),
+        messageAr: cleanText.slice(0, 300),
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-blocking reminder write
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -2404,37 +2486,52 @@ export async function sendCoachMessage(
     return;
   }
 
+  const cleanText = clampString(msg.text, 1500);
+  if (!cleanText) {
+    throw new Error('Message text cannot be empty');
+  }
+  const cleanSenderName = clampString(msg.senderName, 100) || (msg.senderRole === 'coach' ? 'Coach' : 'Athlete');
   const path = `coachMessages/${id}`;
   try {
     await setDoc(doc(db, 'coachMessages', id), {
-      ...msg,
       id,
-      text: clampString(msg.text, 1500),
-      senderName: clampString(msg.senderName, 100),
+      coachId: msg.coachId,
+      ...(msg.athleteUid ? { athleteUid: msg.athleteUid } : {}),
+      ...(msg.groupId ? { groupId: msg.groupId } : {}),
+      ...(msg.sessionId ? { sessionId: msg.sessionId } : {}),
+      senderId: msg.senderId,
+      senderName: cleanSenderName,
+      senderRole: msg.senderRole,
+      type: msg.type,
+      text: cleanText,
       read: false,
       createdAt: serverTimestamp(),
     });
 
-    // Trigger reminder for announcement or check-in when coach targets a specific athlete
+    // Trigger reminder for announcement, check-in, or direct message when coach targets a specific athlete
     if (msg.athleteUid && msg.senderId === msg.coachId) {
-      const remId = generateSafeId('remmsg');
-      const remType =
-        msg.type === 'announcement'
-          ? 'team_announcement'
-          : msg.type === 'checkin'
-            ? 'checkin_reminder'
-            : 'coach_feedback';
-      await setDoc(doc(db, 'users', msg.athleteUid, 'reminders', remId), {
-        id: remId,
-        userId: msg.athleteUid,
-        type: remType,
-        titleEn: `${msg.senderName} sent a message`.slice(0, 120),
-        titleAr: `رسالة جديدة من ${msg.senderName}`.slice(0, 120),
-        messageEn: msg.text.slice(0, 300),
-        messageAr: msg.text.slice(0, 300),
-        read: false,
-        createdAt: serverTimestamp(),
-      });
+      try {
+        const remId = generateSafeId('remmsg');
+        const remType =
+          msg.type === 'announcement'
+            ? 'team_announcement'
+            : msg.type === 'checkin'
+              ? 'checkin_reminder'
+              : 'coach_feedback';
+        await setDoc(doc(db, 'users', msg.athleteUid, 'reminders', remId), {
+          id: remId,
+          userId: msg.athleteUid,
+          type: remType,
+          titleEn: `${cleanSenderName} sent a message`.slice(0, 120),
+          titleAr: `رسالة جديدة من ${cleanSenderName}`.slice(0, 120),
+          messageEn: cleanText.slice(0, 300),
+          messageAr: cleanText.slice(0, 300),
+          read: false,
+          createdAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-blocking reminder write (message is already saved in coachMessages)
+      }
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -2985,15 +3082,19 @@ export async function sendSubscriptionExpiryAlert(
     ? `Coach ${coachName}: your "${sub.tierName}" gym membership expired on ${sub.endDate}. Please renew.`
     : `Coach ${coachName}: your "${sub.tierName}" gym membership expires on ${sub.endDate}.`;
 
-  await createReminder(sub.athleteUid, {
-    id: generateSafeId('subrem'),
-    type: 'subscription_alert',
-    titleEn: titleEn.slice(0, 120),
-    titleAr: titleAr.slice(0, 120),
-    messageEn: msgEn.slice(0, 300),
-    messageAr: msgAr.slice(0, 300),
-    read: false,
-  });
+  try {
+    await createReminder(sub.athleteUid, {
+      id: generateSafeId('subrem'),
+      type: 'subscription_alert',
+      titleEn: titleEn.slice(0, 120),
+      titleAr: titleAr.slice(0, 120),
+      messageEn: msgEn.slice(0, 300),
+      messageAr: msgAr.slice(0, 300),
+      read: false,
+    });
+  } catch {
+    // Non-blocking reminder write
+  }
 
   await sendCoachMessage({
     coachId,
@@ -3020,15 +3121,19 @@ export async function sendAthleteCoachReminder(params: {
   const { coachId, coachName, athleteUid, type, titleEn, titleAr, messageEn, messageAr, chatText } = params;
   if (!athleteUid) return;
 
-  await createReminder(athleteUid, {
-    id: generateSafeId('coachrem'),
-    type,
-    titleEn: clampString(titleEn, 120) || 'Coach Reminder',
-    titleAr: clampString(titleAr, 120) || 'تذكير من الكابتن',
-    messageEn: clampString(messageEn, 300) || 'Check your training schedule.',
-    messageAr: clampString(messageAr, 300) || 'راجع جدول تدريبك اليوم.',
-    read: false,
-  });
+  try {
+    await createReminder(athleteUid, {
+      id: generateSafeId('coachrem'),
+      type,
+      titleEn: clampString(titleEn, 120) || 'Coach Reminder',
+      titleAr: clampString(titleAr, 120) || 'تذكير من الكابتن',
+      messageEn: clampString(messageEn, 300) || 'Check your training schedule.',
+      messageAr: clampString(messageAr, 300) || 'راجع جدول تدريبك اليوم.',
+      read: false,
+    });
+  } catch {
+    // Non-blocking reminder write
+  }
 
   await sendCoachMessage({
     coachId,
@@ -4102,8 +4207,14 @@ export async function saveSupportedGym(
   isExisting = false
 ): Promise<string> {
   const gymId = clampString(gymInput.id, 128) || generateSafeId('gym');
-  const lat = Math.max(28, Math.min(38.5, Number(gymInput.latitude) || 33.3152));
-  const lng = Math.max(38, Math.min(49.5, Number(gymInput.longitude) || 44.3661));
+  const rawLat = Number(gymInput.latitude);
+  const rawLng = Number(gymInput.longitude);
+  const hasCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng);
+  if (hasCoords && !isWithinIraqBounds(rawLat, rawLng)) {
+    throw new Error('OUTSIDE_IRAQ_BOUNDS');
+  }
+  const lat = hasCoords ? rawLat : 33.3152;
+  const lng = hasCoords ? rawLng : 44.3661;
   const cleanCoachId = clampString(gymInput.coachId, 128);
   const cleanCoachName = clampString(gymInput.coachName, 100);
   const cleanCoachUsername = normalizeCoachUsername(gymInput.coachUsername || '').slice(0, 30);

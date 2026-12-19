@@ -41,26 +41,26 @@ export const CoachPermissionsPanel: React.FC<CoachPermissionsPanelProps> = ({
   }[] = [
     {
       id: 'coach_only',
-      title: isAr ? 'مدرب تدريب فقط' : 'Training Coach Only',
+      title: isAr ? 'مدرب تدريب فقط' : 'Training Only',
       desc: isAr
-        ? 'يركز على اللاعبين والكورسات والرسائل والباركود بدون أقسام المالية والفريق.'
-        : 'Focuses on athletes, custom courses, messages & QR without finance or staff tabs.',
+        ? 'لاعبين وكورسات ورسائل بدون المالية والفريق.'
+        : 'Athletes, courses & messages only.',
       icon: Dumbbell,
     },
     {
       id: 'coach_owner',
-      title: isAr ? 'مدرب + مشرف قاعة' : 'Coach & Hall Supervisor',
+      title: isAr ? 'مدرب + مشرف قاعة' : 'Coach + Supervisor',
       desc: isAr
-        ? 'صلاحية كاملة تشمل اللاعبين، الكورسات، اشتراكات القاعة، إدارة فريق المدربين، التعميمات والباركود.'
-        : 'Full coaching access including athletes, custom courses, gym subscriptions, staff team, broadcasts & QR.',
+        ? 'كل الصلاحيات: لاعبين، اشتراكات، فريق، وباركود.'
+        : 'Full access including subscriptions & staff.',
       icon: Building2,
     },
     {
       id: 'custom',
-      title: isAr ? 'تخصيص الصلاحيات' : 'Custom Permissions',
+      title: isAr ? 'مخصّص' : 'Custom',
       desc: isAr
-        ? 'اختر الأقسام التي تظهر في لوحة المدرب يدوياً حسب دورك في القاعة.'
-        : 'Choose individually which workspace tools appear in your Coach console.',
+        ? 'اختر الأقسام يدوياً.'
+        : 'Pick tabs manually.',
       icon: SlidersHorizontal,
     },
   ];
@@ -73,50 +73,38 @@ export const CoachPermissionsPanel: React.FC<CoachPermissionsPanelProps> = ({
   }[] = [
     {
       key: 'manageAthletes',
-      label: isAr ? 'تسجيل ونقل وإدارة اللاعبين' : 'Register, Migrate & Manage Athletes',
-      desc: isAr
-        ? 'إضافة لاعبين جدد، نقل اللاعبين القدامى، وإدارة المجموعات وسجل المتدربين.'
-        : 'Add new athletes, migrate legacy members, and manage squads & roster.',
+      label: isAr ? 'اللاعبين' : 'Athletes',
+      desc: isAr ? 'تسجيل ونقل وإدارة اللاعبين.' : 'Add, migrate & manage athletes.',
       icon: UserPlus,
     },
     {
       key: 'manageCourses',
-      label: isAr ? 'تصميم وإرسال الكورسات المخصصة' : 'Custom Courses & Workouts',
-      desc: isAr
-        ? 'بناء الجداول الأسبوعية وإرسال الكورسات وتعديلها للاعبين.'
-        : 'Build weekly split programs and assign/edit courses for athletes.',
+      label: isAr ? 'الكورسات' : 'Courses',
+      desc: isAr ? 'تصميم وإرسال وتعديل الكورسات.' : 'Build, assign & edit courses.',
       icon: Dumbbell,
     },
     {
       key: 'manageFinance',
-      label: isAr ? 'حسابات واشتراكات القاعة' : 'Gym Accounts & Subscriptions',
-      desc: isAr
-        ? 'تسجيل اللاعبين في القاعة، تثبيت الفئات والأسعار بالدينار، وتجديد اشتراكات القاعة.'
-        : 'Register gym members, set fixed IQD categories, and manage gym subscriptions.',
+      label: isAr ? 'اشتراكات القاعة' : 'Gym Subscriptions',
+      desc: isAr ? 'الأسعار والتسجيل والتجديد.' : 'Pricing, signups & renewals.',
       icon: Wallet,
     },
     {
       key: 'manageTeam',
-      label: isAr ? 'فريق المدربين والفنيين' : 'Staff & Coaching Team',
-      desc: isAr
-        ? 'تعيين مسؤول فريق واحد مع مدربين وفنيين وتوزيع ساعات العمل.'
-        : 'Assign 1 team supervisor plus assistant coaches and floor technicians.',
+      label: isAr ? 'الفريق' : 'Staff Team',
+      desc: isAr ? 'المشرف والمدربين والفنيين.' : 'Supervisor, coaches & staff.',
       icon: Users,
     },
     {
       key: 'manageBroadcasts',
-      label: isAr ? 'التعميمات والرسائل الجماعية' : 'Team Broadcasts & Messaging',
-      desc: isAr
-        ? 'إرسال إعلانات جماعية للمجموعات أو لكل اللاعبين النشطين.'
-        : 'Send team-wide announcements to squads or all active athletes.',
+      label: isAr ? 'التعميمات' : 'Broadcasts',
+      desc: isAr ? 'رسائل جماعية للاعبين.' : 'Announcements to athletes.',
       icon: Megaphone,
     },
     {
       key: 'manageQr',
-      label: isAr ? 'باركود القاعة وروابط الدعوة' : 'Gym QR Code & Invite Links',
-      desc: isAr
-        ? 'إصدار باركود القاعة القابل للطباعة وروابط تسجيل اللاعبين.'
-        : 'Generate printable hall QR poster and direct player join codes.',
+      label: isAr ? 'الباركود' : 'QR & Links',
+      desc: isAr ? 'باركود القاعة وروابط الدعوة.' : 'Hall QR and invite links.',
       icon: QrCode,
     },
   ];
@@ -148,13 +136,11 @@ export const CoachPermissionsPanel: React.FC<CoachPermissionsPanelProps> = ({
           <p className="text-xs font-bold text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
             <span>
-              {isAr ? 'تخصيص صلاحيات حساب المدرب' : 'Coach Workspace Permissions'}
+              {isAr ? 'صلاحيات المدرب' : 'Coach Permissions'}
             </span>
           </p>
           <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-            {isAr
-              ? 'الأقسام المفعّلة فقط ستظهر في واجهة الكابتن، والأقسام غير المحددة تبقى مخفية.'
-              : 'Only enabled modules appear in your Coach Console; unchecked sections stay hidden.'}
+            {isAr ? 'الأقسام المفعّلة فقط تظهر.' : 'Only enabled tabs are shown.'}
           </p>
         </div>
         {saving && (

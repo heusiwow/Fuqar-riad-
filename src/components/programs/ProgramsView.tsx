@@ -1633,7 +1633,7 @@ export const ProgramsView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Attribution, Original vs APEX Structure, Recovery, Modifications, Age Safety & Pros/Limitations */}
+              {/* Attribution, Original vs FORM Structure, Recovery, Modifications, Age Safety & Pros/Limitations */}
               <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 space-y-3 text-xs">
                 <div>
                   <strong className="text-neutral-800 dark:text-neutral-200">{t.apex.originLabel}: </strong>

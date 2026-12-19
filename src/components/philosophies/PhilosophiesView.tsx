@@ -218,8 +218,8 @@ export const PhilosophiesView: React.FC = () => {
             <FlaskConical className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
             <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
               {isAr
-                ? 'يميز هذا القسم بوضوح بين ما تدعمه التجارب العلمية المحكمة، وما يزال يعتمد على السياق العملي، وما يختلف بين الأفراد بناءً على الوراثة والنوم والخبرة.'
-                : 'This module distinguishes between principles backed by replicated resistance-training research, areas where evidence remains nuanced, and variables that differ meaningfully across individuals.'}
+                ? 'ملخص سريع لأسس التمرين المدعومة علمياً.'
+                : 'Quick summary of evidence-backed training principles.'}
             </p>
           </div>
 

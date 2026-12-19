@@ -6,6 +6,31 @@ export interface IraqGovernorate {
   longitude: number;
 }
 
+export const IRAQ_BOUNDS = {
+  minLat: 28.5,
+  maxLat: 38.0,
+  minLng: 38.0,
+  maxLng: 49.5,
+} as const;
+
+export function isWithinIraqBounds(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= IRAQ_BOUNDS.minLat &&
+    lat <= IRAQ_BOUNDS.maxLat &&
+    lng >= IRAQ_BOUNDS.minLng &&
+    lng <= IRAQ_BOUNDS.maxLng
+  );
+}
+
+export function clampToIraqBounds(lat: number, lng: number): { lat: number; lng: number } {
+  return {
+    lat: Math.max(IRAQ_BOUNDS.minLat, Math.min(IRAQ_BOUNDS.maxLat, lat)),
+    lng: Math.max(IRAQ_BOUNDS.minLng, Math.min(IRAQ_BOUNDS.maxLng, lng)),
+  };
+}
+
 export const IRAQ_GOVERNORATES: IraqGovernorate[] = [
   { id: 'baghdad', nameAr: 'بغداد', nameEn: 'Baghdad', latitude: 33.3152, longitude: 44.3661 },
   { id: 'basra', nameAr: 'البصرة', nameEn: 'Basra', latitude: 30.5085, longitude: 47.7804 },

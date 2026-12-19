@@ -23,7 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { IRAQ_GOVERNORATES, getGovernorateById } from '../../data/iraqGovernorates';
+import { IRAQ_GOVERNORATES, getGovernorateById, isWithinIraqBounds } from '../../data/iraqGovernorates';
 import { useApp } from '../../context/AppContext';
 import { GoogleGymLocationPicker } from '../maps/GoogleGymsMap';
 import {
@@ -413,23 +413,54 @@ export const GymAdminView: React.FC = () => {
 
   const handleCaptureGps = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      showToast(isAr ? 'تحديد الموقع غير مدعوم على هذا الجهاز' : 'Geolocation unavailable', 'error');
+      showToast(isAr ? 'الموقع غير مدعوم على هذا الجهاز' : 'Geolocation unavailable', 'error');
       return;
     }
     setCapturingGps(true);
+    const applyPos = (pos: GeolocationPosition) => {
+      setCapturingGps(false);
+      if (!isWithinIraqBounds(pos.coords.latitude, pos.coords.longitude)) {
+        showToast(
+          isAr
+            ? 'الموقع خارج العراق — حدّد قاعة داخل العراق فقط.'
+            : 'Location is outside Iraq — select a gym within Iraq.',
+          'error'
+        );
+        return;
+      }
+      setInternalLat(pos.coords.latitude);
+      setInternalLng(pos.coords.longitude);
+      setGpsCapturedExact(true);
+      showToast(isAr ? 'تم تحديد موقع القاعة' : 'Gym GPS captured');
+    };
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setInternalLat(pos.coords.latitude);
-        setInternalLng(pos.coords.longitude);
-        setGpsCapturedExact(true);
-        setCapturingGps(false);
-        showToast(isAr ? 'تم التقاط موقع القاعة الجغرافي تلقائياً' : 'Gym GPS location captured');
+      applyPos,
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          setCapturingGps(false);
+          showToast(
+            isAr
+              ? 'إذن الموقع مرفوض. فعّله من إعدادات المتصفح.'
+              : 'Location blocked. Enable it in browser settings.',
+            'error'
+          );
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          applyPos,
+          () => {
+            setCapturingGps(false);
+            showToast(
+              isAr
+                ? 'ما قدرنا نقرأ الموقع — تأكد من GPS والنت.'
+                : 'Could not read GPS location.',
+              'error'
+            );
+          },
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 180000 }
+        );
       },
-      () => {
-        setCapturingGps(false);
-        showToast(isAr ? 'تعذّر قراءة الموقع التلقائي، تأكد من تفعيل إذن الموقع' : 'Could not detect location', 'error');
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
 
@@ -783,8 +814,8 @@ export const GymAdminView: React.FC = () => {
           </h1>
           <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
             {isAr
-              ? 'مراقبة المستخدمين النشطين مباشرة، حظر أو تفعيل المدربين، تجديد الاشتراكات يدوياً حصراً، وإدارة القاعات.'
-              : 'Monitor live active users automatically, ban/unban coaches, renew subscriptions exclusively, and manage Iraq gyms.'}
+              ? 'إدارة المستخدمين والمدربين والاشتراكات والقاعات.'
+              : 'Manage users, coaches, subscriptions & gyms.'}
           </p>
         </div>
 
@@ -1305,8 +1336,8 @@ export const GymAdminView: React.FC = () => {
               </h2>
               <p className="text-xs text-neutral-500 mt-0.5">
                 {isAr
-                  ? 'متابعة وإدارة اشتراكات لاعبي القاعات، بينما تجديد اشتراك الكابتن بالمنصة يبقى حصرياً عند المطور أعلاه.'
-                  : 'Overview of gym member subscriptions across halls, while Coach platform renewals stay Developer-exclusive above.'}
+                  ? 'اشتراكات لاعبي القاعات. اشتراك الكابتن يتجدد من الأعلى.'
+                  : 'Gym member subscriptions. Coach plans renew above.'}
               </p>
             </div>
 
@@ -1626,6 +1657,14 @@ export const GymAdminView: React.FC = () => {
                 setInternalLat(lat);
                 setInternalLng(lng);
                 setGpsCapturedExact(true);
+              }}
+              onOutsideIraq={() => {
+                showToast(
+                  isAr
+                    ? 'اختر موقعاً داخل العراق فقط.'
+                    : 'Please pick a location inside Iraq only.',
+                  'error'
+                );
               }}
             />
 

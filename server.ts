@@ -3,29 +3,43 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_TEXT = 'gemini-4-hydrogen';
-const MODEL_FALLBACK = 'gemini-3.1-flash-lite';
+const MODEL_TEXT = 'gemini-helium';
+const MODEL_FALLBACK = 'gemini-3.5-flash-lite';
+
+function isTimeoutAiError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  return /AI_REQUEST_TIMEOUT|timed out|TIMEOUT|AbortError/i.test(raw);
+}
 
 function isTransientAiOverloadError(err: unknown): boolean {
   const raw = err instanceof Error ? err.message : String(err ?? '');
-  return /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|try again later/i.test(raw);
+  return /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|try again later|ECONNRESET|fetch failed/i.test(raw);
+}
+
+function isRetryableAiError(err: unknown): boolean {
+  return isTransientAiOverloadError(err) || isTimeoutAiError(err);
 }
 
 function getHttpStatusForAiError(err: unknown): number {
+  if (isTimeoutAiError(err)) return 504;
   if (isTransientAiOverloadError(err)) return 503;
   const raw = err instanceof Error ? err.message : String(err ?? '');
   if (/400|INVALID_ARGUMENT/i.test(raw)) return 400;
+  if (/403|PERMISSION_DENIED/i.test(raw)) return 403;
   return 500;
 }
 
 function extractReadableAiError(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : String(err ?? '');
+  if (isTimeoutAiError(err)) {
+    return 'AI request timed out. Please try again.';
+  }
   if (isTransientAiOverloadError(err)) {
     return 'AI model is temporarily busy (high demand). Please try again in a few seconds.';
   }
@@ -38,15 +52,57 @@ function extractReadableAiError(err: unknown, fallback: string): string {
   return raw || fallback;
 }
 
-async function generateContentWithRetryFallback(
+function stripJsonCodeFence(text: string): string {
+  const trimmed = text.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
+async function runWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('AI_REQUEST_TIMEOUT')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function createInteractionWithFallback(
   ai: GoogleGenAI,
-  request: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
+  request: {
+    input: Parameters<GoogleGenAI['interactions']['create']>[0]['input'];
+    system_instruction?: string;
+    response_format?: Parameters<GoogleGenAI['interactions']['create']>[0]['response_format'];
+    thinking_level?: 'low' | 'medium';
+  },
+  options?: { primaryTimeoutMs?: number; fallbackTimeoutMs?: number }
 ) {
-  const attempts: Array<{ model: string; delayMs: number }> = [
-    { model: MODEL_TEXT, delayMs: 0 },
-    { model: MODEL_TEXT, delayMs: 450 },
-    { model: MODEL_FALLBACK, delayMs: 900 },
-    { model: MODEL_FALLBACK, delayMs: 1400 },
+  const primaryTimeoutMs = options?.primaryTimeoutMs ?? 20000;
+  const fallbackTimeoutMs = options?.fallbackTimeoutMs ?? 15000;
+
+  const attempts: Array<{
+    model: string;
+    delayMs: number;
+    timeoutMs: number;
+    includeThinkingLevel: boolean;
+  }> = [
+    {
+      model: MODEL_TEXT,
+      delayMs: 0,
+      timeoutMs: primaryTimeoutMs,
+      includeThinkingLevel: Boolean(request.thinking_level),
+    },
+    {
+      model: MODEL_FALLBACK,
+      delayMs: 250,
+      timeoutMs: fallbackTimeoutMs,
+      includeThinkingLevel: false,
+    },
   ];
 
   let lastError: unknown;
@@ -55,14 +111,32 @@ async function generateContentWithRetryFallback(
       await new Promise((resolve) => setTimeout(resolve, attempt.delayMs));
     }
     try {
-      const response = await ai.models.generateContent({
-        ...request,
-        model: attempt.model,
-      });
-      return { response, model: attempt.model };
+      const controller = new AbortController();
+      const abortTimer = setTimeout(() => controller.abort(), attempt.timeoutMs);
+      try {
+        const interaction = await runWithTimeout(
+          ai.interactions.create(
+            {
+              model: attempt.model,
+              input: request.input,
+              ...(request.system_instruction ? { system_instruction: request.system_instruction } : {}),
+              ...(request.response_format ? { response_format: request.response_format } : {}),
+              ...(attempt.includeThinkingLevel && request.thinking_level
+                ? { generation_config: { thinking_level: request.thinking_level } }
+                : {}),
+              store: false,
+            },
+            { signal: controller.signal }
+          ),
+          attempt.timeoutMs + 500
+        );
+        return { interaction, model: attempt.model };
+      } finally {
+        clearTimeout(abortTimer);
+      }
     } catch (error) {
       lastError = error;
-      if (!isTransientAiOverloadError(error)) {
+      if (!isRetryableAiError(error)) {
         throw error;
       }
     }
@@ -304,8 +378,8 @@ async function startServer() {
       const systemInstruction = `You are the FORM AI Training Assistant for a ${role === 'coach' ? 'professional strength & conditioning coach' : 'resistance-training athlete'}.
 Respond in ${
         language === 'ar'
-          ? 'authentic, idiomatic Modern Standard Arabic and widely recognized Arabic strength-training terminology (e.g., جولات، تكرارات، حجم تدريبي، استشفاء، تحكم بالنزول، تكرارات احتياطية، ضغط الصدر المستوي بالبار، القرفصاء الخلفية، الرفعة المميتة). Strictly avoid literal English-to-Arabic translations, dialectal slang, or awkward transliterations like بنش، سكوات، ديدلفت، أوفلاين، دروب ست، سوبر ست'
-          : 'clear, professional English'
+          ? 'clear, natural, concise Arabic used by gym coaches and athletes in Iraq and the Arab world. Common gym terms (e.g., بنش، سكوات، ديدلفت، دروب ست، سوبر ست، سيتات، عدات، جولات، تكرارات) are completely fine when clearer. Avoid stiff textbook phrasing, robotic intros, or unnecessary filler.'
+          : 'clear, concise, direct English without filler'
       }.
 
 STRICT SCIENTIFIC & SAFETY RULES:
@@ -320,28 +394,46 @@ TRAINING_CONTEXT:
 ${JSON.stringify(context).slice(0, 28000)}`;
 
       const recentHistory = Array.isArray(history)
-        ? history.slice(-8).map((h: { role?: string; text?: string }) => ({
-            role: h.role === 'model' ? 'model' : 'user',
-            parts: [{ text: String(h.text ?? '').slice(0, 2000) }],
-          }))
+        ? history
+            .slice(-8)
+            .map((h: { role?: string; text?: string }) => ({
+              role: h.role === 'model' ? 'model' : 'user',
+              text: String(h.text ?? '').trim().slice(0, 2000),
+            }))
+            .filter((h) => h.text.length > 0)
         : [];
 
-      const { response, model } = await generateContentWithRetryFallback(ai, {
-        contents: [
-          ...recentHistory,
-          { role: 'user', parts: [{ text: message.slice(0, 3000) }] },
-        ],
-        config: {
-          systemInstruction,
+      const inputPayload =
+        recentHistory.length === 0
+          ? message.trim().slice(0, 3000)
+          : [
+              ...recentHistory.map((h) => ({
+                type: h.role === 'model' ? ('model_output' as const) : ('user_input' as const),
+                content: [{ type: 'text' as const, text: h.text }],
+              })),
+              {
+                type: 'user_input' as const,
+                content: [{ type: 'text' as const, text: message.trim().slice(0, 3000) }],
+              },
+            ];
+
+      const { interaction, model } = await createInteractionWithFallback(
+        ai,
+        {
+          input: inputPayload,
+          system_instruction: systemInstruction,
+          thinking_level: 'low',
         },
-      });
+        { primaryTimeoutMs: 20000, fallbackTimeoutMs: 15000 }
+      );
 
       res.json({
-        reply: response.text ?? '',
+        reply: interaction.output_text ?? '',
         isAiGenerated: true,
         model,
       });
     } catch (error) {
+      console.error('[/api/ai/chat] error:', error);
       res.status(getHttpStatusForAiError(error)).json({ error: extractReadableAiError(error, 'AI generation failed') });
     }
   });
@@ -399,8 +491,8 @@ Preferences: ${String(preferences || 'balanced full-musculature development').sl
 Exercises to avoid / contraindications: ${String(avoidExercises || 'none specified').slice(0, 800)}.
 Language for titles & guidance: ${
         language === 'ar'
-          ? 'Arabic — use authentic, idiomatic Modern Standard Arabic strength & bodybuilding terminology (e.g., جولات، تكرارات، إحماء، استشفاء، التدرج التدريبي، أسبوع تخفيف الحمل). Never translate word-for-word and avoid slang or transliterations like بنش، سكوات، ديلود، أوفلاين.'
-          : 'English'
+          ? 'clear, natural Arabic gym terminology. Keep titles and guidance short and practical—no stiff textbook filler.'
+          : 'concise, practical English'
       }.
 
 Use ONLY exerciseId values from this catalog:
@@ -408,85 +500,91 @@ ${JSON.stringify(compactCatalog)}
 
 Create ${safeDaysPerWeek} distinct workout days (workoutDays) matching the weekly frequency, and map a 7-day schedule (dayIndex 0=Monday .. 6=Sunday) assigning each workout day to appropriate days with rest days in between. Include realistic sets (2-5), rep ranges, restSeconds (60-180), targetRpe (6.5-8.5 for general sets; moderate if beginner/youth), progressionApproach, and deloadGuidance. Keep load progression conservative and safe.`;
 
-      const { response, model } = await generateContentWithRetryFallback(ai, {
-        contents: prompt,
-        config: {
-          systemInstruction:
+      const { interaction, model } = await createInteractionWithFallback(
+        ai,
+        {
+          input: prompt,
+          system_instruction:
             'You are an evidence-based strength and conditioning program architect who respects both exercise science and classic bodybuilding fundamentals. Return strict valid JSON matching the schema. Never prescribe reckless maximal loads or claim endorsement by external organizations.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              splitType: {
-                type: Type.STRING,
-                enum: ['push_pull_legs', 'upper_lower', 'full_body', 'bro_split', 'custom'],
-              },
-              durationWeeks: { type: Type.INTEGER },
-              weeklyFrequency: { type: Type.INTEGER },
-              intensityGuidance: { type: Type.STRING },
-              progressionApproach: { type: Type.STRING },
-              deloadGuidance: { type: Type.STRING },
-              safetyNote: { type: Type.STRING },
-              workoutDays: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    dayKey: { type: Type.STRING },
-                    name: { type: Type.STRING },
-                    description: { type: Type.STRING },
-                    exercises: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          exerciseId: { type: Type.STRING },
-                          sets: { type: Type.INTEGER },
-                          targetRepsMin: { type: Type.INTEGER },
-                          targetRepsMax: { type: Type.INTEGER },
-                          restSeconds: { type: Type.INTEGER },
-                          targetRpe: { type: Type.NUMBER },
-                          notes: { type: Type.STRING },
+          thinking_level: 'low',
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                splitType: {
+                  type: 'string',
+                  enum: ['push_pull_legs', 'upper_lower', 'full_body', 'bro_split', 'custom'],
+                },
+                durationWeeks: { type: 'integer' },
+                weeklyFrequency: { type: 'integer' },
+                intensityGuidance: { type: 'string' },
+                progressionApproach: { type: 'string' },
+                deloadGuidance: { type: 'string' },
+                safetyNote: { type: 'string' },
+                workoutDays: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      dayKey: { type: 'string' },
+                      name: { type: 'string' },
+                      description: { type: 'string' },
+                      exercises: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            exerciseId: { type: 'string' },
+                            sets: { type: 'integer' },
+                            targetRepsMin: { type: 'integer' },
+                            targetRepsMax: { type: 'integer' },
+                            restSeconds: { type: 'integer' },
+                            targetRpe: { type: 'number' },
+                            notes: { type: 'string' },
+                          },
+                          required: ['exerciseId', 'sets', 'targetRepsMin', 'targetRepsMax', 'restSeconds'],
                         },
-                        required: ['exerciseId', 'sets', 'targetRepsMin', 'targetRepsMax', 'restSeconds'],
                       },
                     },
+                    required: ['dayKey', 'name', 'exercises'],
                   },
-                  required: ['dayKey', 'name', 'exercises'],
+                },
+                weeklySchedule: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      dayIndex: { type: 'integer' },
+                      isRestDay: { type: 'boolean' },
+                      dayKey: { type: 'string' },
+                    },
+                    required: ['dayIndex', 'isRestDay'],
+                  },
                 },
               },
-              weeklySchedule: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    dayIndex: { type: Type.INTEGER },
-                    isRestDay: { type: Type.BOOLEAN },
-                    dayKey: { type: Type.STRING },
-                  },
-                  required: ['dayIndex', 'isRestDay'],
-                },
-              },
+              required: [
+                'name',
+                'splitType',
+                'durationWeeks',
+                'weeklyFrequency',
+                'intensityGuidance',
+                'progressionApproach',
+                'deloadGuidance',
+                'workoutDays',
+                'weeklySchedule',
+              ],
             },
-            required: [
-              'name',
-              'splitType',
-              'durationWeeks',
-              'weeklyFrequency',
-              'intensityGuidance',
-              'progressionApproach',
-              'deloadGuidance',
-              'workoutDays',
-              'weeklySchedule',
-            ],
           },
         },
-      });
+        { primaryTimeoutMs: 30000, fallbackTimeoutMs: 22000 }
+      );
 
       let parsed: unknown;
       try {
-        parsed = JSON.parse((response.text ?? '{}').trim());
+        parsed = JSON.parse(stripJsonCodeFence(interaction.output_text ?? '{}'));
       } catch {
         res.status(502).json({ error: 'Received malformed AI program response. Please try again.' });
         return;
@@ -497,6 +595,7 @@ Create ${safeDaysPerWeek} distinct workout days (workoutDays) matching the weekl
         model,
       });
     } catch (error) {
+      console.error('[/api/ai/generate-program] error:', error);
       res.status(getHttpStatusForAiError(error)).json({ error: extractReadableAiError(error, 'Program generation failed') });
     }
   });
@@ -542,8 +641,8 @@ User Request: "${instruction.slice(0, 1000)}"
 Philosophy Lens: ${philosophy}
 Language for output text: ${
         language === 'ar'
-          ? 'Arabic — write all summaries, day titles, and exercise notes in fluent, natural Arabic resistance-training terminology.'
-          : 'English'
+          ? 'clear, direct Arabic gym terminology. Keep summaries short and practical.'
+          : 'concise English'
       }.
 
 CURRENT_PROGRAM:
@@ -557,58 +656,64 @@ ${JSON.stringify(compactCatalog)}
 
 Return the modified workouts referencing the exact existing workoutId values from LINKED_WORKOUTS so existing sessions remain intact.`;
 
-      const { response, model } = await generateContentWithRetryFallback(ai, {
-        contents: prompt,
-        config: {
-          systemInstruction:
+      const { interaction, model } = await createInteractionWithFallback(
+        ai,
+        {
+          input: prompt,
+          system_instruction:
             'You are a careful coaching assistant updating an existing training plan safely. Preserve valid existing workoutId strings, only use exerciseId values from ALLOWED_CATALOG_EXERCISES, and explain your adjustments concisely.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              summary: { type: Type.STRING },
-              modifiedProgramName: { type: Type.STRING },
-              durationWeeks: { type: Type.INTEGER },
-              intensityGuidance: { type: Type.STRING },
-              progressionApproach: { type: Type.STRING },
-              deloadGuidance: { type: Type.STRING },
-              workoutsToUpdate: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    workoutId: { type: Type.STRING },
-                    name: { type: Type.STRING },
-                    description: { type: Type.STRING },
-                    exercises: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          exerciseId: { type: Type.STRING },
-                          sets: { type: Type.INTEGER },
-                          targetRepsMin: { type: Type.INTEGER },
-                          targetRepsMax: { type: Type.INTEGER },
-                          restSeconds: { type: Type.INTEGER },
-                          targetRpe: { type: Type.NUMBER },
-                          notes: { type: Type.STRING },
+          thinking_level: 'low',
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                summary: { type: 'string' },
+                modifiedProgramName: { type: 'string' },
+                durationWeeks: { type: 'integer' },
+                intensityGuidance: { type: 'string' },
+                progressionApproach: { type: 'string' },
+                deloadGuidance: { type: 'string' },
+                workoutsToUpdate: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      workoutId: { type: 'string' },
+                      name: { type: 'string' },
+                      description: { type: 'string' },
+                      exercises: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            exerciseId: { type: 'string' },
+                            sets: { type: 'integer' },
+                            targetRepsMin: { type: 'integer' },
+                            targetRepsMax: { type: 'integer' },
+                            restSeconds: { type: 'integer' },
+                            targetRpe: { type: 'number' },
+                            notes: { type: 'string' },
+                          },
+                          required: ['exerciseId', 'sets', 'targetRepsMin', 'targetRepsMax', 'restSeconds'],
                         },
-                        required: ['exerciseId', 'sets', 'targetRepsMin', 'targetRepsMax', 'restSeconds'],
                       },
                     },
+                    required: ['workoutId', 'name', 'exercises'],
                   },
-                  required: ['workoutId', 'name', 'exercises'],
                 },
               },
+              required: ['summary', 'modifiedProgramName', 'durationWeeks', 'workoutsToUpdate'],
             },
-            required: ['summary', 'modifiedProgramName', 'durationWeeks', 'workoutsToUpdate'],
           },
         },
-      });
+        { primaryTimeoutMs: 30000, fallbackTimeoutMs: 22000 }
+      );
 
       let modification: unknown;
       try {
-        modification = JSON.parse((response.text ?? '{}').trim());
+        modification = JSON.parse(stripJsonCodeFence(interaction.output_text ?? '{}'));
       } catch {
         res.status(502).json({ error: 'Received malformed AI program modification response. Please try again.' });
         return;
@@ -619,6 +724,7 @@ Return the modified workouts referencing the exact existing workoutId values fro
         model,
       });
     } catch (error) {
+      console.error('[/api/ai/modify-program] error:', error);
       res.status(getHttpStatusForAiError(error)).json({ error: extractReadableAiError(error, 'Program modification failed') });
     }
   });
@@ -644,8 +750,8 @@ Return the modified workouts referencing the exact existing workoutId values fro
       const prompt = `Analyze the following ACTUAL recorded training data for "${athleteName}" (viewer role: ${role}).
 Output language: ${
         language === 'ar'
-          ? 'Arabic — use clear, natural, professional Arabic sports-science coaching language without literal translations.'
-          : 'English'
+          ? 'clear, short, direct Arabic without robotic intros or filler.'
+          : 'concise, direct English'
       }.
 
 DATA:
@@ -657,37 +763,43 @@ Rules:
 - Include "checkInQuestions" (useful questions a coach or athlete can review during weekly check-ins).
 - Never provide medical diagnoses.`;
 
-      const { response, model } = await generateContentWithRetryFallback(ai, {
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              headline: { type: Type.STRING },
-              observedFacts: { type: Type.ARRAY, items: { type: Type.STRING } },
-              improvingAreas: { type: Type.ARRAY, items: { type: Type.STRING } },
-              stableOrPlateauAreas: { type: Type.ARRAY, items: { type: Type.STRING } },
-              fatigueAndIntensityNotes: { type: Type.STRING },
-              recommendations: { type: Type.ARRAY, items: { type: Type.STRING } },
-              checkInQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+      const { interaction, model } = await createInteractionWithFallback(
+        ai,
+        {
+          input: prompt,
+          thinking_level: 'low',
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                headline: { type: 'string' },
+                observedFacts: { type: 'array', items: { type: 'string' } },
+                improvingAreas: { type: 'array', items: { type: 'string' } },
+                stableOrPlateauAreas: { type: 'array', items: { type: 'string' } },
+                fatigueAndIntensityNotes: { type: 'string' },
+                recommendations: { type: 'array', items: { type: 'string' } },
+                checkInQuestions: { type: 'array', items: { type: 'string' } },
+              },
+              required: [
+                'headline',
+                'observedFacts',
+                'improvingAreas',
+                'stableOrPlateauAreas',
+                'fatigueAndIntensityNotes',
+                'recommendations',
+                'checkInQuestions',
+              ],
             },
-            required: [
-              'headline',
-              'observedFacts',
-              'improvingAreas',
-              'stableOrPlateauAreas',
-              'fatigueAndIntensityNotes',
-              'recommendations',
-              'checkInQuestions',
-            ],
           },
         },
-      });
+        { primaryTimeoutMs: 25000, fallbackTimeoutMs: 18000 }
+      );
 
       let analysis: unknown;
       try {
-        analysis = JSON.parse((response.text ?? '{}').trim());
+        analysis = JSON.parse(stripJsonCodeFence(interaction.output_text ?? '{}'));
       } catch {
         res.status(502).json({ error: 'Received malformed AI performance analysis response. Please try again.' });
         return;
@@ -698,15 +810,43 @@ Rules:
         model,
       });
     } catch (error) {
+      console.error('[/api/ai/analyze-performance] error:', error);
       res.status(getHttpStatusForAiError(error)).json({ error: extractReadableAiError(error, 'Performance analysis failed') });
     }
   });
 
-  // Live Supplement Barcode Lookup (Open Food Facts + UPCitemdb fallback, real product photos only)
+  // Live Supplement Barcode Lookup (cached; Open Food Facts + mirror + Open Products Facts + UPCitemdb fallback)
+  const barcodeCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+  const getCachedBarcode = (code: string) => {
+    const entry = barcodeCache.get(code);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      barcodeCache.delete(code);
+      return null;
+    }
+    return entry.payload;
+  };
+  const setCachedBarcode = (code: string, payload: Record<string, unknown>, ttlMs: number) => {
+    if (barcodeCache.size > 300) {
+      const oldestKey = barcodeCache.keys().next().value;
+      if (oldestKey) barcodeCache.delete(oldestKey);
+    }
+    barcodeCache.set(code, { expiresAt: Date.now() + ttlMs, payload });
+  };
+
   app.get('/api/supplements/barcode/:code', async (req, res) => {
-    const rawCode = String(req.params.code || '').trim();
+    const rawCode = String(req.params.code || '')
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .trim();
     if (!/^[a-zA-Z0-9\-_]{3,64}$/.test(rawCode)) {
       res.status(400).json({ error: 'Invalid barcode format' });
+      return;
+    }
+
+    const cached = getCachedBarcode(rawCode);
+    if (cached) {
+      res.json(cached);
       return;
     }
 
@@ -743,21 +883,33 @@ Rules:
       let nutritionSummary = '';
       let notes = '';
       let rawCategoryText = '';
+      let hadDefinitiveMiss = false;
+      let hadUpstreamError = false;
 
-      // 1. Open Food Facts v2
-      try {
-        const offResp = await fetch(
-          `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(rawCode)}.json?fields=product_name,product_name_en,product_name_ar,brands,quantity,serving_size,categories_tags,categories,image_front_url,image_url,selected_images,nutriments,ingredients_text,generic_name`,
-          {
-            signal: AbortSignal.timeout(5500),
-            headers: {
-              'User-Agent': 'FORM-Fitness-App/1.0 (contact@formfitness.iq)',
-              Accept: 'application/json',
-            },
+      const offFields =
+        'product_name,product_name_en,product_name_ar,brands,quantity,serving_size,categories_tags,categories,image_front_url,image_url,selected_images,nutriments,ingredients_text,generic_name';
+
+      const tryOpenFactsEndpoint = async (host: string, sourceTag: string, timeoutMs: number) => {
+        try {
+          const resp = await fetch(
+            `https://${host}/api/v2/product/${encodeURIComponent(rawCode)}.json?fields=${offFields}`,
+            {
+              signal: AbortSignal.timeout(timeoutMs),
+              headers: {
+                'User-Agent': 'FORM-Fitness-App/1.0 (contact@formfitness.iq)',
+                Accept: 'application/json',
+              },
+            }
+          );
+          if (resp.status === 404) {
+            hadDefinitiveMiss = true;
+            return;
           }
-        );
-        if (offResp.ok) {
-          const offData = (await offResp.json()) as {
+          if (!resp.ok) {
+            hadUpstreamError = true;
+            return;
+          }
+          const offData = (await resp.json()) as {
             status?: number;
             product?: Record<string, unknown>;
           };
@@ -767,7 +919,7 @@ Rules:
               String(p.product_name_ar || p.product_name_en || p.product_name || '').trim();
             if (pName) {
               found = true;
-              source = 'openfoodfacts';
+              source = sourceTag;
               name = pName.slice(0, 120);
               brand = String(p.brands || '').split(',')[0].trim().slice(0, 80);
               sizeLabel = String(p.quantity || '').trim().slice(0, 60);
@@ -801,20 +953,33 @@ Rules:
                 nutritionSummary = `${parts.join(' · ')} (${basis})`.slice(0, 240);
               }
               notes = String(p.generic_name || p.ingredients_text || '').trim().slice(0, 260);
+              return;
             }
           }
+          hadDefinitiveMiss = true;
+        } catch {
+          hadUpstreamError = true;
         }
-      } catch {
-        // Fallback to UPCitemdb
+      };
+
+      // 1. Open Food Facts v2 primary + mirror
+      await tryOpenFactsEndpoint('world.openfoodfacts.org', 'openfoodfacts', 6500);
+      if (!found) {
+        await tryOpenFactsEndpoint('world.openfoodfacts.net', 'openfoodfacts', 5000);
       }
 
-      // 2. UPCitemdb public trial fallback
+      // 2. Open Products Facts (covers non-food items / gym accessories)
+      if (!found) {
+        await tryOpenFactsEndpoint('world.openproductsfacts.org', 'openproductsfacts', 4500);
+      }
+
+      // 3. UPCitemdb public trial fallback
       if (!found) {
         try {
           const upcResp = await fetch(
             `https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(rawCode)}`,
             {
-              signal: AbortSignal.timeout(4500),
+              signal: AbortSignal.timeout(4000),
               headers: {
                 Accept: 'application/json',
                 'User-Agent': 'FORM-Fitness-App/1.0',
@@ -843,15 +1008,29 @@ Rules:
               }
               rawCategoryText = `${name} ${brand} ${String(item.category || '')} ${String(item.description || '')}`;
               notes = String(item.description || '').trim().slice(0, 260);
+            } else {
+              hadDefinitiveMiss = true;
             }
+          } else if (upcResp.status === 404) {
+            hadDefinitiveMiss = true;
+          } else {
+            hadUpstreamError = true;
           }
         } catch {
-          // Return not found cleanly
+          hadUpstreamError = true;
         }
       }
 
       if (!found) {
-        res.json({ found: false, barcode: rawCode });
+        const payload = {
+          found: false,
+          barcode: rawCode,
+          upstreamUnavailable: hadUpstreamError && !hadDefinitiveMiss,
+        };
+        if (hadDefinitiveMiss && !hadUpstreamError) {
+          setCachedBarcode(rawCode, payload, 2 * 60 * 1000);
+        }
+        res.json(payload);
         return;
       }
 
@@ -861,22 +1040,33 @@ Rules:
       const ai = getGeminiClient();
       if (ai && notes.length > 0 && !/[\u0600-\u06FF]/.test(notes)) {
         try {
-          const enrichPromise = ai.models.generateContent({
-            model: MODEL_FALLBACK,
-            contents: `Translate/summarize these supplement product facts into ONE concise Arabic sentence (max 160 chars) for gym athletes. Do NOT invent unstated claims.\nProduct: ${name}\nBrand: ${brand}\nNutrition: ${nutritionSummary}\nRaw info: ${notes}`,
-          });
-          const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2800));
-          const result = await Promise.race([enrichPromise, timeoutPromise]);
-          if (result && 'text' in result && result.text) {
-            const cleanAr = result.text.trim().replace(/\s+/g, ' ').slice(0, 220);
-            if (cleanAr) notes = cleanAr;
+          const controller = new AbortController();
+          const abortTimer = setTimeout(() => controller.abort(), 2800);
+          try {
+            const result = await runWithTimeout(
+              ai.interactions.create(
+                {
+                  model: MODEL_FALLBACK,
+                  input: `Translate/summarize these supplement product facts into ONE concise Arabic sentence (max 160 chars) for gym athletes. Do NOT invent unstated claims.\nProduct: ${name}\nBrand: ${brand}\nNutrition: ${nutritionSummary}\nRaw info: ${notes}`,
+                  store: false,
+                },
+                { signal: controller.signal }
+              ),
+              3000
+            );
+            if (result.output_text) {
+              const cleanAr = result.output_text.trim().replace(/\s+/g, ' ').slice(0, 220);
+              if (cleanAr) notes = cleanAr;
+            }
+          } finally {
+            clearTimeout(abortTimer);
           }
         } catch {
           // Keep original raw notes on AI timeout/error
         }
       }
 
-      res.json({
+      const foundPayload = {
         found: true,
         barcode: rawCode,
         source,
@@ -890,11 +1080,15 @@ Rules:
           nutritionSummary,
           notes,
         },
-      });
+      };
+      setCachedBarcode(rawCode, foundPayload, 15 * 60 * 1000);
+      res.json(foundPayload);
+      return;
     } catch (error) {
       res.status(500).json({
         error: error instanceof Error ? error.message : 'Barcode lookup failed',
       });
+      return;
     }
   });
 

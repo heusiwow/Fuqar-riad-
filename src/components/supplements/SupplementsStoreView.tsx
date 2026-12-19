@@ -66,6 +66,7 @@ interface BarcodeLookupFeedback {
   found: boolean;
   source?: string;
   barcode: string;
+  upstreamUnavailable?: boolean;
 }
 
 export const SupplementsStoreView: React.FC = () => {
@@ -165,7 +166,11 @@ export const SupplementsStoreView: React.FC = () => {
   };
 
   const lookupBarcodeProduct = async (rawCode: string, preserveExistingFields = false) => {
-    const cleaned = rawCode.trim();
+    const cleaned = rawCode
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .trim()
+      .replace(/\s+/g, '');
     if (!cleaned || !/^[a-zA-Z0-9\-_]{3,64}$/.test(cleaned)) {
       setLookupFeedback({ found: false, barcode: cleaned });
       return;
@@ -175,14 +180,19 @@ export const SupplementsStoreView: React.FC = () => {
     setLookupFeedback(null);
     setLookupImageError(false);
 
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 16000);
     try {
-      const resp = await fetch(getApiUrl(`/api/supplements/barcode/${encodeURIComponent(cleaned)}`));
+      const resp = await fetch(getApiUrl(`/api/supplements/barcode/${encodeURIComponent(cleaned)}`), {
+        signal: controller.signal,
+      });
       if (!resp.ok) {
-        setLookupFeedback({ found: false, barcode: cleaned });
+        setLookupFeedback({ found: false, barcode: cleaned, upstreamUnavailable: true });
         return;
       }
       const data = (await resp.json()) as {
         found?: boolean;
+        upstreamUnavailable?: boolean;
         source?: string;
         barcode?: string;
         product?: {
@@ -198,7 +208,11 @@ export const SupplementsStoreView: React.FC = () => {
       };
 
       if (!data.found || !data.product) {
-        setLookupFeedback({ found: false, barcode: cleaned });
+        setLookupFeedback({
+          found: false,
+          barcode: cleaned,
+          upstreamUnavailable: Boolean(data.upstreamUnavailable),
+        });
         return;
       }
 
@@ -224,8 +238,9 @@ export const SupplementsStoreView: React.FC = () => {
         priceInputRef.current?.focus();
       }, 90);
     } catch {
-      setLookupFeedback({ found: false, barcode: cleaned });
+      setLookupFeedback({ found: false, barcode: cleaned, upstreamUnavailable: true });
     } finally {
+      window.clearTimeout(timer);
       setLookupLoading(false);
     }
   };
@@ -264,7 +279,11 @@ export const SupplementsStoreView: React.FC = () => {
 
   const handleBarcodeScanned = (scannedCode: string) => {
     setBarcodeScannerOpen(false);
-    const normalized = scannedCode.trim();
+    const normalized = scannedCode
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .trim()
+      .replace(/\s+/g, '');
     const existing = items.find(
       (i) => i.barcode.trim().toLowerCase() === normalized.toLowerCase()
     );
@@ -439,8 +458,8 @@ export const SupplementsStoreView: React.FC = () => {
             <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
               {isCoach
                 ? isAr
-                  ? 'امسح باركود المكملات المتوفرة في قاعتك وسجّل العدد ليظهر المتجر للاعبين المرتبطين بقاعتك فقط.'
-                  : 'Scan supplement barcodes and set quantities so athletes linked to your gym can browse what is in stock.'
+                  ? 'امسح الباركود وسجّل العدد ليظهر للاعبين.'
+                  : 'Scan barcodes and set stock for your athletes.'
                 : isAr
                   ? `المكملات المتوفرة حالياً في ${gymName}.`
                   : `Supplements currently stocked at ${gymName}.`}
@@ -830,9 +849,13 @@ export const SupplementsStoreView: React.FC = () => {
                     <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>
-                        {isAr
-                          ? `لم يُعثر على سجل أونلاين للرقم (${lookupFeedback.barcode}). يمكنك كتابة اسم المنتج والسعر يدوياً بالأسفل.`
-                          : `No online catalog match for (${lookupFeedback.barcode}). Enter product details & price manually below.`}
+                        {lookupFeedback.upstreamUnavailable
+                          ? isAr
+                            ? `المصدر الخارجي بطيء أو متوقف مؤقتاً (${lookupFeedback.barcode}). اكتب التفاصيل يدوياً أو جرّب بعد شوية.`
+                            : `External catalog is temporarily slow/unavailable (${lookupFeedback.barcode}). Enter details manually or retry.`
+                          : isAr
+                            ? `ما لكينا هذا الباركود (${lookupFeedback.barcode}). اكتب اسم المنتج والسعر يدوياً.`
+                            : `No catalog match for (${lookupFeedback.barcode}). Enter product details & price manually.`}
                       </span>
                     </div>
                   ) : (

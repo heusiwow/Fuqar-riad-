@@ -1640,8 +1640,8 @@ export const CoachDashboardView: React.FC = () => {
           <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
             {coachRoster.length === 0
               ? language === 'ar'
-                ? 'لا يوجد لاعبون مسجلون بعد. اطبع باركود الكابتن ليقوم اللاعبون بمسحه من داخل التطبيق أو أنشئ رمز دعوة خاص.'
-                : 'No athletes registered yet. Print your Coach QR poster for athletes to scan inside the app, or create an invite link.'
+                ? 'ماكو لاعبين بعد. شارك الباركود أو أنشئ رمز دعوة.'
+                : 'No athletes yet. Share QR or create an invite code.'
               : t.common.noResults}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -1951,8 +1951,8 @@ export const CoachDashboardView: React.FC = () => {
                       {link.status !== 'archived' && (
                         <p className="text-[11px] opacity-90">
                           {isAr
-                            ? 'لا يمكن إرسال كورس أو متابعة التمارين قبل أن يفتح المتدرب التطبيق على جهازه ويدخل رمز الدعوة.'
-                            : 'Courses and workout tracking are unlocked only after the trainee connects using this invite code on their device.'}
+                            ? 'الكورس والمتابعة تتفعّل بعد قبول اللاعب للدعوة.'
+                            : 'Courses unlock after the trainee accepts.'}
                         </p>
                       )}
                     </div>

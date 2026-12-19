@@ -209,8 +209,8 @@ export const PlayerOnboardingMigrationModal: React.FC<PlayerOnboardingMigrationM
           <div className="space-y-4">
             <div className="p-3 rounded-xl bg-amber-500/8 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
               {isAr
-                ? 'هذا النموذج لا ينشئ حساباً وهمياً؛ بل يصدر رمز دعوة ترسله للمتدرب ليدخله من حسابه الفعلي. لن تتفعل أزرار إرسال الكورسات حتى يقبل المتدرب الدعوة.'
-                : 'This issues an invite code (not a fake profile). Course sending unlocks after the trainee accepts the code from their own real account.'}
+                ? 'ينشئ رمز دعوة. إرسال الكورس يتفعّل بعد قبول اللاعب.'
+                : 'Issues an invite code. Courses unlock once accepted.'}
             </div>
 
             {createdLink && (

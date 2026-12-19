@@ -895,8 +895,8 @@ export const LiveWorkoutView: React.FC = () => {
               <div className="p-4 rounded-xl bg-amber-500/8 border border-amber-500/30 space-y-3 text-xs">
                 <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed">
                   {language === 'ar'
-                    ? 'هذا اليوم محدد كيوم تمرين في الكورس، لكن لم تُضف له تمارين بعد. أضف تمارينه من البرامج أو ابدأ تمريناً حراً.'
-                    : 'This day is marked as a training day in your program, but no exercises are linked yet. Add exercises in Programs or start a blank session.'}
+                    ? 'ماكو تمارين لهذا اليوم. أضفها أو ابدأ تمريناً حراً.'
+                    : 'No exercises linked for this day yet.'}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -918,8 +918,8 @@ export const LiveWorkoutView: React.FC = () => {
             ) : (
               <div className="p-4 rounded-xl bg-neutral-50 dark:bg-[#0F0F11] border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500">
                 {language === 'ar'
-                  ? 'هذا اليوم يوم راحة في الكورس. يمكنك اختيار أي يوم تدريبي آخر من الأعلى أو بدء جدول آخر أدناه.'
-                  : 'This day is marked as Rest in your course. Pick another training day above or choose a saved workout below.'}
+                  ? 'يوم راحة. اختر يوماً ثانياً أو جدولاً محفوظاً.'
+                  : 'Rest day. Pick another day or saved workout.'}
               </div>
             )}
           </section>
@@ -927,12 +927,12 @@ export const LiveWorkoutView: React.FC = () => {
           <section className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-6 space-y-4">
             <div className="space-y-1.5">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-                {language === 'ar' ? 'اختر الكورس التدريبي أولاً' : 'Choose Your Training Course'}
+                {language === 'ar' ? 'اختر كورس أو جدول' : 'Choose a Program or Workout'}
               </h1>
               <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-xl">
                 {language === 'ar'
-                  ? 'عند تفعيل كورس من البرامج التدريبية ستظهر تمارين كل يوم بالترتيب هنا تلقائياً، أو يمكنك البدء من جداولك أدناه.'
-                  : 'Activate a program to load each day’s exercises automatically in order, or pick a saved workout below.'}
+                  ? 'فعّل كورساً من البرامج أو ابدأ من جداولك.'
+                  : 'Activate a program or pick a saved workout.'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">

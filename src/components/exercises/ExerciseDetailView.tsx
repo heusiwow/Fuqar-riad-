@@ -261,7 +261,7 @@ export const ExerciseDetailView: React.FC<ExerciseDetailViewProps> = ({
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                2D
+                {language === 'ar' ? 'التشريح' : 'Atlas'}
               </button>
             </div>
           </div>

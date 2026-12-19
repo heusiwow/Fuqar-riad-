@@ -83,8 +83,8 @@ export const AuthScreen: React.FC = () => {
     if (Capacitor.isNativePlatform()) {
       setErrorMsg(
         language === 'ar'
-          ? 'نافذة Google لا تعمل داخل تطبيق APK المستقل؛ سجّل الدخول أو أنشئ حساباً بالبريد الإلكتروني وكلمة المرور أدناه.'
-          : 'Google browser popup is not supported inside the standalone APK. Please use Email & Password below.'
+          ? 'دخول Google ما يشتغل بالـ APK. ادخل بالبريد وكلمة المرور.'
+          : 'Google popup is not supported in APK. Use Email & Password.'
       );
       return;
     }
@@ -122,8 +122,8 @@ export const AuthScreen: React.FC = () => {
         } catch (verifyErr: unknown) {
           setInfoMsg(
             language === 'ar'
-              ? 'تم إنشاء الحساب، لكن تعذّر إرسال رسالة التفعيل تلقائياً. اضغط إعادة الإرسال أدناه.'
-              : 'Account created, but verification email could not be sent automatically. Tap Resend below.'
+              ? 'تم إنشاء الحساب. اضغط إعادة إرسال التفعيل.'
+              : 'Account created. Tap Resend to verify email.'
           );
           setErrorMsg(formatAppError(verifyErr, language, t.common.errorGeneric));
         }
@@ -150,8 +150,8 @@ export const AuthScreen: React.FC = () => {
       if (!verified) {
         setErrorMsg(
           language === 'ar'
-            ? 'لم يتم تأكيد البريد الإلكتروني بعد. افتح رابط التفعيل في بريدك الوارد (أو الرسائل غير المرغوب فيها Spam) ثم اضغط هذا الزر مجدداً.'
-            : 'Email is not verified yet. Open the verification link in your inbox (or Spam folder), then tap this button again.'
+            ? 'ما تأكد البريد بعد. افتح الرابط (أو Spam) وحاول مرة ثانية.'
+            : 'Email not verified yet. Check inbox/Spam and retry.'
         );
       }
     } catch (err: unknown) {
@@ -269,18 +269,18 @@ export const AuthScreen: React.FC = () => {
       ? [
           {
             icon: CalendarRange,
-            title: 'بناء البرامج والتقسيمات التدريبية',
-            desc: 'صمّم جداول الدفع والسحب والأرجل، أو الجزء العلوي والسفلي، أو تقسيمتك الخاصة مع توزيع الأيام الأسبوعي.',
+            title: 'برامج وكورسات مرتبة',
+            desc: 'جدول أسبوعي واضح على أيامك.',
           },
           {
             icon: Activity,
-            title: 'تسجيل الجلسة الحية داخل النادي',
-            desc: 'قارن أوزانك وتكراراتك مع الجلسة السابقة لحظياً مع مؤقت راحة قابل للتعديل وحفظ تلقائي.',
+            title: 'تسجيل مباشر بالتمرين',
+            desc: 'أوزانك، عداتك، ومؤقت الراحة.',
           },
           {
             icon: BarChart3,
-            title: 'الأطلس العضلي وتطور الأوزان',
-            desc: 'مخططات تشريحية دقيقة للعضلات الأساسية والمساعدة مع تتبع التطور الأسبوعي والأرقام القياسية.',
+            title: 'متابعة التطور والأرقام',
+            desc: 'سجل واضح لكل عضلة وتمرين.',
           },
         ]
       : [

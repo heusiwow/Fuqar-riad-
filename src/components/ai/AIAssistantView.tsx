@@ -103,6 +103,40 @@ interface AiModifyResult {
 
 const WEEKDAY_NAMES_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+async function postAiJson(path: string, body: unknown, timeoutMs = 45000): Promise<Record<string, unknown>> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(getApiUrl(path), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const raw = await res.text();
+    let data: Record<string, unknown> = {};
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+    }
+    if (!res.ok) {
+      const msg = typeof data.error === 'string' && data.error.trim() ? data.error : `AI request failed (${res.status})`;
+      throw new Error(msg);
+    }
+    return data;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export const AIAssistantView: React.FC = () => {
   const {
     firebaseUser,
@@ -234,58 +268,56 @@ export const AIAssistantView: React.FC = () => {
     coachRoster,
   ]);
 
+  const notifyOfflineAi = () => {
+    showToast(
+      language === 'ar'
+        ? 'المساعد يحتاج إنترنت. باقي التمارين والبرامج والتسجيل تشتغل بدون نت.'
+        : 'AI Assistant needs internet. Exercises, programs, and tracking work offline.',
+      'info'
+    );
+  };
+
   const sendChat = async (textOverride?: string) => {
     const prompt = (textOverride ?? chatInput).trim();
     if (!prompt || chatLoading) return;
     if (!isOnline) {
-      showToast(
-        language === 'ar'
-          ? 'المساعد الذكي يحتاج إلى اتصال بالإنترنت. جميع التمارين والبرامج والتسجيل الحر تعمل بالكامل دون اتصال.'
-          : 'AI Assistant requires an internet connection. Exercises, programs, and live tracking remain fully offline.',
-        'info'
-      );
+      notifyOfflineAi();
       return;
     }
 
+    const historyToSend = messages.slice(-8).map((m) => ({ role: m.role, text: m.text }));
     const userMsg: ChatMessage = { id: generateSafeId('u'), role: 'user', text: prompt };
     setMessages((prev) => [...prev, userMsg]);
     if (!textOverride) setChatInput('');
     setChatLoading(true);
 
     try {
-      const res = await fetch(getApiUrl('/api/ai/chat'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await postAiJson(
+        '/api/ai/chat',
+        {
           message: prompt,
-          history: messages.slice(-8).map((m) => ({ role: m.role, text: m.text })),
+          history: historyToSend,
           language,
           role: userRole === 'coach' || userRole === 'gym_admin' ? 'coach' : 'athlete',
           context: trainingContextSnapshot,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'AI service unavailable');
+        },
+        45000
+      );
+      const replyText = typeof data.reply === 'string' ? data.reply.trim() : '';
+      if (!replyText) {
+        throw new Error(language === 'ar' ? 'ما وصل رد من المساعد. جرّب مرة ثانية.' : 'Empty reply from AI.');
       }
       setMessages((prev) => [
         ...prev,
-        { id: generateSafeId('m'), role: 'model', text: data.reply || '' },
+        { id: generateSafeId('m'), role: 'model', text: replyText },
       ]);
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
+      if (!textOverride) setChatInput(prompt);
       showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
     } finally {
       setChatLoading(false);
     }
-  };
-
-  const notifyOfflineAi = () => {
-    showToast(
-      language === 'ar'
-        ? 'المساعد الذكي يحتاج إلى اتصال بالإنترنت. جميع التمارين والبرامج والتسجيل الحر تعمل بالكامل دون اتصال.'
-        : 'AI Assistant requires an internet connection. Exercises, programs, and live tracking remain fully offline.',
-      'info'
-    );
   };
 
   const handleGenerateProgram = async (e: React.FormEvent) => {
@@ -297,10 +329,9 @@ export const AIAssistantView: React.FC = () => {
     }
     setGenLoading(true);
     try {
-      const res = await fetch(getApiUrl('/api/ai/generate-program'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await postAiJson(
+        '/api/ai/generate-program',
+        {
           language,
           philosophy: genPhilosophy,
           experienceLevel: genLevel,
@@ -319,11 +350,14 @@ export const AIAssistantView: React.FC = () => {
             equipment: ex.equipment,
             category: ex.category,
           })),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Program generation failed');
-      setProgramDraft(data.draft as AiProgramDraft);
+        },
+        60000
+      );
+      const draft = data.draft as AiProgramDraft | undefined;
+      if (!draft || !Array.isArray(draft.workoutDays) || !Array.isArray(draft.weeklySchedule)) {
+        throw new Error('Malformed program draft');
+      }
+      setProgramDraft(draft);
     } catch (err) {
       showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
     } finally {
@@ -506,10 +540,9 @@ export const AIAssistantView: React.FC = () => {
           })),
         }));
 
-      const res = await fetch(getApiUrl('/api/ai/modify-program'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await postAiJson(
+        '/api/ai/modify-program',
+        {
           language,
           philosophy: selectedTargetProgram.philosophy || genPhilosophy,
           instruction: modifyInstruction.trim(),
@@ -531,11 +564,14 @@ export const AIAssistantView: React.FC = () => {
             equipment: ex.equipment,
             category: ex.category,
           })),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Modification failed');
-      setModifyDraft(data.modification as AiModifyResult);
+        },
+        60000
+      );
+      const modification = data.modification as AiModifyResult | undefined;
+      if (!modification || !Array.isArray(modification.workoutsToUpdate)) {
+        throw new Error('Malformed modification draft');
+      }
+      setModifyDraft(modification);
     } catch (err) {
       showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
     } finally {
@@ -627,19 +663,30 @@ export const AIAssistantView: React.FC = () => {
     }
     setAnalysisLoading(true);
     try {
-      const res = await fetch(getApiUrl('/api/ai/analyze-performance'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await postAiJson(
+        '/api/ai/analyze-performance',
+        {
           language,
           role: userRole === 'coach' || userRole === 'gym_admin' ? 'coach' : 'athlete',
           athleteName: profile?.displayName || (language === 'ar' ? 'رياضي' : 'Athlete'),
           summaryData: trainingContextSnapshot,
-        }),
+        },
+        50000
+      );
+      const analysis = data.analysis as AiAnalysisResult | undefined;
+      if (!analysis || typeof analysis.headline !== 'string') {
+        throw new Error('Malformed analysis response');
+      }
+      setAnalysisResult({
+        headline: analysis.headline,
+        observedFacts: Array.isArray(analysis.observedFacts) ? analysis.observedFacts : [],
+        improvingAreas: Array.isArray(analysis.improvingAreas) ? analysis.improvingAreas : [],
+        stableOrPlateauAreas: Array.isArray(analysis.stableOrPlateauAreas) ? analysis.stableOrPlateauAreas : [],
+        fatigueAndIntensityNotes:
+          typeof analysis.fatigueAndIntensityNotes === 'string' ? analysis.fatigueAndIntensityNotes : '',
+        recommendations: Array.isArray(analysis.recommendations) ? analysis.recommendations : [],
+        checkInQuestions: Array.isArray(analysis.checkInQuestions) ? analysis.checkInQuestions : [],
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Analysis failed');
-      setAnalysisResult(data.analysis as AiAnalysisResult);
     } catch (err) {
       showToast(formatAppError(err, language, t.common.errorGeneric), 'error');
     } finally {
@@ -703,23 +750,23 @@ export const AIAssistantView: React.FC = () => {
       </div>
 
       {profile?.ageGroup === 'youth' && (
-        <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-4 flex items-start gap-3 text-xs">
+        <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs">
           <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-          <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed">
+          <p className="text-neutral-700 dark:text-neutral-300">
             {language === 'ar'
-              ? 'حساب رياضي ناشئ: يُركّز المساعد الذكي على إتقان التكنيك والأحمال المعتدلة بإشراف مدرب مؤهل.'
-              : 'Youth athlete profile active: guidance emphasizes technical mastery, moderate loads, and qualified coaching supervision.'}
+              ? 'حساب ناشئ: التركيز على التكنيك والأوزان المعتدلة.'
+              : 'Youth profile: focus on technique and moderate loads.'}
           </p>
         </div>
       )}
 
       {!isOnline && (
-        <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-4 flex items-start gap-3 text-xs">
+        <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs">
           <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-          <p className="text-neutral-700 dark:text-neutral-300 leading-relaxed">
+          <p className="text-neutral-700 dark:text-neutral-300">
             {language === 'ar'
-              ? 'أنت الآن في وضع عدم الاتصال: ميزة المحادثة وتوليد البرامج بالذكاء الاصطناعي تتطلب اتصالاً بالإنترنت، بينما مكتبة التمارين والصور الإيضاحية ومقاطع الفيديو المحفوظة وتسجيل التمارين تعمل بالكامل دون اتصال.'
-              : 'You are currently offline: AI generation requires an internet connection, while your exercise library, illustrated guides, saved videos, programs, and live workout logging work 100% offline.'}
+              ? 'بدون إنترنت: المساعد يحتاج نت، باقي التمارين تشتغل عادي.'
+              : 'Offline: AI needs internet; workouts still work.'}
           </p>
         </div>
       )}
@@ -733,8 +780,8 @@ export const AIAssistantView: React.FC = () => {
                 <Bot className="w-8 h-8 text-emerald-500 mx-auto" />
                 <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
                   {language === 'ar'
-                    ? 'اسألني عن تصميم التمارين، التدرج في الأوزان، تحليل جلساتك المسجلة، أو استراتيجية الاستشفاء.'
-                    : 'Ask about exercise selection, load progression, analyzing your saved sessions, or fatigue management.'}
+                    ? 'اسأل عن التمرين، الأوزان، أو جلساتك المسجلة.'
+                    : 'Ask about training, weights, or your logged sessions.'}
                 </p>
                 <div className="flex flex-wrap justify-center gap-2 max-w-2xl mx-auto">
                   {quickPrompts.map((qp, idx) => (
@@ -1281,11 +1328,24 @@ export const AIAssistantView: React.FC = () => {
                     {language === 'ar' ? 'أسئلة المتابعة الأسبوعية' : 'Weekly Check-In Questions'}
                   </h4>
                   <ul className="space-y-1.5 text-xs text-neutral-600 dark:text-neutral-300 list-disc list-inside leading-relaxed">
-                    {analysisResult.checkInQuestions.map((item, i) => (
+                    {(analysisResult.checkInQuestions ?? []).map((item, i) => (
                       <li key={i}>{item}</li>
                     ))}
                   </ul>
                 </div>
+
+                {(analysisResult.stableOrPlateauAreas ?? []).length > 0 && (
+                  <div className="bg-white dark:bg-[#17171A] border border-neutral-200/80 dark:border-white/[0.07] rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] dark:shadow-none p-5 space-y-2.5 md:col-span-2">
+                    <h4 className="text-sm font-bold text-neutral-700 dark:text-neutral-200">
+                      {language === 'ar' ? 'تمارين ثابتة أو تحتاج مراجعة' : 'Stable or Plateau Areas'}
+                    </h4>
+                    <ul className="space-y-1.5 text-xs text-neutral-600 dark:text-neutral-300 list-disc list-inside leading-relaxed">
+                      {(analysisResult.stableOrPlateauAreas ?? []).map((item, i) => (
+                        <li key={i}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             </div>
           )}

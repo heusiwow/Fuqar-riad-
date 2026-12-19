@@ -35,7 +35,7 @@ class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('IRONLOG ErrorBoundary:', error, info);
+    console.error('FORM ErrorBoundary:', error, info);
   }
 
   render() {

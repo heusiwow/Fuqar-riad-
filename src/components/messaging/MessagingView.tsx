@@ -203,10 +203,10 @@ export const MessagingView: React.FC = () => {
         <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">
           {isCoach
             ? language === 'ar'
-              ? 'تواصل مع متدرّبيك، وأرسل متابعات دورية وإعلانات.'
+              ? 'مراسلة اللاعبين والمتابعة والإعلانات.'
               : 'Direct coach-to-athlete messaging, check-ins, and updates.'
             : language === 'ar'
-              ? 'اربط حسابك بمدربك وتواصل معه مباشرة.'
+              ? 'اربط حسابك بكابتنك وتواصل معه.'
               : 'Connect with your coach, receive program updates, and message directly.'}
         </p>
       </div>
@@ -230,7 +230,7 @@ export const MessagingView: React.FC = () => {
           </div>
           <p className="text-xs text-neutral-500 leading-relaxed">
             {language === 'ar'
-              ? 'امسح باركود الكابتن مباشرة من الكاميرا للتسجيل الفوري، أو أدخل رمز الدعوة يدوياً.'
+              ? 'امسح باركود الكابتن أو أدخل رمزه يدوياً.'
               : 'Scan your coach’s QR poster directly from the camera to register instantly, or enter the code manually.'}
           </p>
           <form onSubmit={handleJoinCoach} className="flex flex-col sm:flex-row gap-2.5">
@@ -466,7 +466,7 @@ export const MessagingView: React.FC = () => {
       ) : isCoach ? (
         <div className="bg-white dark:bg-[#17171A] border border-dashed border-neutral-300 dark:border-neutral-800 rounded-2xl p-10 text-center text-sm text-neutral-500">
           {language === 'ar'
-            ? 'بانتظار انضمام أول متدرّب إليك عبر رمز الدعوة لبدء المحادثة.'
+            ? 'الرسائل تفتح بمجرد انضمام أول لاعب.'
             : 'Messages unlock once at least one athlete links their account using an invite code.'}
         </div>
       ) : null}

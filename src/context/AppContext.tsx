@@ -436,6 +436,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const initialRoleRoutedUidRef = useRef<string | null>(null);
   const autoActivatingAssignmentIdsRef = useRef<Set<string>>(new Set());
+  const failedAssignmentIdsRef = useRef<Set<string>>(new Set());
   const autoLinkedReqIdsRef = useRef<Set<string>>(new Set());
 
   const language: Language = profile?.language ?? guestLang;
@@ -1122,13 +1123,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Auto-activate incoming Coach Assignments & raise immediate notification banner + toast
   useEffect(() => {
-    if (!firebaseUser?.emailVerified || !profile) return;
+    if (!firebaseUser?.emailVerified || !profile || isCoach) return;
     const uid = firebaseUser.uid;
     const pendingForMe = coachAssignments.filter(
       (a) =>
         a.status === 'assigned' &&
         a.athleteUid === uid &&
-        !autoActivatingAssignmentIdsRef.current.has(a.id)
+        a.coachId !== uid &&
+        !autoActivatingAssignmentIdsRef.current.has(a.id) &&
+        !failedAssignmentIdsRef.current.has(a.id)
     );
     if (pendingForMe.length === 0) return;
 
@@ -1165,13 +1168,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         } catch (err) {
           console.error('Auto-activate coach assignment failed:', err);
+          failedAssignmentIdsRef.current.add(assignment.id);
           autoActivatingAssignmentIdsRef.current.delete(assignment.id);
+          showToast(
+            language === 'ar'
+              ? `تعذّر تفعيل كورس «${assignment.programName}» تلقائياً — يمكنك تفعيله من صفحة البرامج.`
+              : `Could not auto-activate "${assignment.programName}" — you can accept it in Programs.`,
+            'error'
+          );
         }
       }
     };
 
     void processIncoming();
-  }, [firebaseUser?.uid, firebaseUser?.emailVerified, profile, coachAssignments, programs, language, showToast]);
+  }, [firebaseUser?.uid, firebaseUser?.emailVerified, profile, isCoach, coachAssignments, programs, language, showToast]);
 
   const activeOrg = useMemo(() => orgs[0] ?? null, [orgs]);
 
@@ -1783,6 +1793,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     initialRoleRoutedUidRef.current = null;
     autoActivatingAssignmentIdsRef.current.clear();
+    failedAssignmentIdsRef.current.clear();
     setLatestCoachCourseNotice(null);
     setLocalDeviceModeEnabled(false);
     setLocalDeviceMode(false);
